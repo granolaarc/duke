@@ -1,776 +1,13 @@
 <!DOCTYPE html>
-<html lang="en" class="dark" data-theme="midnight"><head><script data-bard-client-injected="true">
-  document.addEventListener('input', (event) => {
-    if (event.target && (event.target.isContentEditable || event.target.hasAttribute('contenteditable'))) {
-      const clonedDoc = document.cloneNode(true);
-      const injectedScripts = clonedDoc.querySelectorAll('[data-bard-client-injected="true"]');
-      injectedScripts.forEach(el => el.remove());
-      window.parent.postMessage({
-        type: 'inlineEdit',
-        html: '<!DOCTYPE html>\n' + clonedDoc.documentElement.outerHTML
-      }, '*');
-    }
-  });
-</script><script data-bard-client-injected="true">(function(){'use strict';window.addEventListener("message",a=>{a.data&&a.data.type==="SUPPLEMENTAL_DATA_UPDATE"&&window.dispatchEvent(new CustomEvent("supplementaldataupdate",{detail:a.data.data}))});}).call(this);
-</script><script data-bard-client-injected="true">(function() {
-  const SCROLL_KEYS = new Set([
-    'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
-    ' ', 'Spacebar', 'PageUp', 'PageDown', 'Home', 'End',
-  ]);
-  const HORIZONTAL_KEYS = new Set(['ArrowLeft', 'ArrowRight']);
-
-  function isTextEntryTarget(target) {
-    if (!target) return false;
-    const tagName = target.tagName;
-    return tagName === 'INPUT' || tagName === 'TEXTAREA' ||
-        tagName === 'SELECT' || target.isContentEditable === true;
-  }
-
-  // An element absorbs the key only if it both overflows on the axis being
-  // scrolled and is configured to scroll on that axis. The cheap dimension
-  // test runs first because getComputedStyle forces a style recalc, and this
-  // runs on every keypress. Each axis is read from its own longhand: the
-  // 'overflow' shorthand serializes as two values when the axes differ, which
-  // is the common 'overflow-x: hidden; overflow-y: auto' pane.
-  function canScroll(node, horizontal) {
-    const overflows = horizontal ? node.scrollWidth > node.clientWidth
-                                 : node.scrollHeight > node.clientHeight;
-    if (!overflows) return false;
-    const style = window.getComputedStyle(node);
-    const overflow = horizontal ? style.overflowX : style.overflowY;
-    return overflow === 'auto' || overflow === 'scroll';
-  }
-
-  // Walks up from the event target so nested scrollers keep their behavior.
-  // <body> is included because pages that pin the root height make it the
-  // scroll container.
-  function hasScrollableAncestor(target, horizontal) {
-    let node = target;
-    while (node && node !== document.documentElement) {
-      if (canScroll(node, horizontal)) return true;
-      node = node.parentElement;
-    }
-    return false;
-  }
-
-  function rootCanScroll(horizontal) {
-    const scroller = document.scrollingElement || document.documentElement;
-    if (!scroller) return false;
-    // Tolerate a pixel of rounding so subpixel layouts do not look scrollable.
-    return horizontal ? scroller.scrollWidth > window.innerWidth + 1
-                      : scroller.scrollHeight > window.innerHeight + 1;
-  }
-
-  window.addEventListener('keydown', function(event) {
-    if (!SCROLL_KEYS.has(event.key)) return;
-    if (event.defaultPrevented) return;
-    // Alt and Meta turn arrows into browser history navigation, and Ctrl is
-    // reserved for shortcuts, so none of them are scroll intent.
-    if (event.altKey || event.metaKey || event.ctrlKey) return;
-
-    const target = event.target;
-    if (isTextEntryTarget(target)) return;
-
-    // Anything that can still absorb the scroll gets to keep it.
-    const horizontal = HORIZONTAL_KEYS.has(event.key);
-    if (rootCanScroll(horizontal)) return;
-    if (hasScrollableAncestor(target, horizontal)) return;
-
-    event.preventDefault();
-  }, {capture: true, passive: false});
-})();</script><script data-bard-client-injected="true">
-let realOriginalGetUserMedia = null;
-if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-  realOriginalGetUserMedia = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
-}
-
-(function() {
-  if (navigator.mediaDevices && navigator.mediaDevices.__proto__) {
-    try {
-      Object.defineProperty(navigator.mediaDevices.__proto__, 'getUserMedia', {
-        get: function() {
-          return undefined; // Or throw an error
-        },
-        configurable: false
-      });
-    } catch (error) {
-      console.error("Error defining prototype getter:", error);
-    }
-  }
-})();
-
-(function() {
-  const pendingMediaResolvers = {};
-  let nextMediaPromiseId = 0;
-
-  function requestMediaPermissions(constraints) {
-    const mediaPromiseId = nextMediaPromiseId++;
-    const promise = new Promise((resolve, reject) => {
-      pendingMediaResolvers[mediaPromiseId] = (granted) => {
-        delete pendingMediaResolvers[mediaPromiseId];
-        resolve(granted);
-      };
-    });
-
-    window.parent.postMessage({
-      type: 'requestMediaPermission',
-      constraints: constraints,
-      promiseId: mediaPromiseId,
-    }, '*');
-
-    return promise;
-  }
-
-  let originalGetUserMedia = realOriginalGetUserMedia;
-
-  function interceptGetUserMedia() {
-    if (navigator.mediaDevices) {
-      Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
-        value: function(constraints) {
-          return requestMediaPermissions(constraints).then((granted) => {
-            if (granted) {
-              if (originalGetUserMedia) {
-                return originalGetUserMedia(constraints);
-              } else {
-                throw new Error("Original getUserMedia not available.");
-              }
-            } else {
-              throw new DOMException('Permission denied', 'NotAllowedError');
-            }
-          });
-        },
-        writable: false,
-        configurable: false
-      });
-    }
-  }
-
-  interceptGetUserMedia();
-
-  const observer = new MutationObserver(function(mutationsList, observer) {
-    for (const mutation of mutationsList) {
-      if (mutation.type === 'reconfigured' && mutation.name === 'getUserMedia' && mutation.object === navigator.mediaDevices) {
-        interceptGetUserMedia();
-      } else if (mutation.type === 'attributes' && mutation.attributeName === 'getUserMedia' && mutation.target === navigator.mediaDevices) {
-        interceptGetUserMedia();
-      } else if (mutation.type === 'childList' && mutation.addedNodes) {
-        mutation.addedNodes.forEach(node => {
-          if (node === navigator.mediaDevices) {
-            interceptGetUserMedia();
-          }
-        });
-      }
-    }
-  });
-
-  function interceptSpeechRecognition() {
-    if (!window.SpeechRecognition && !window.webkitSpeechRecognition) {
-      return;
-    }
-
-    const OriginalSpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-
-    const SpeechRecognitionWrapper = function(...args) {
-      const recognizer = new OriginalSpeechRecognition(...args);
-      const originalStart = recognizer.start.bind(recognizer);
-
-      recognizer.start = function() {
-        requestMediaPermissions({ audio: true }).then(granted => {
-          if (granted) {
-            originalStart();
-          } else {
-            const errorEvent = new SpeechRecognitionErrorEvent('error');
-            errorEvent.error = 'not-allowed'; // This is the standard error for permission denial.
-            recognizer.dispatchEvent(errorEvent);
-          }
-        });
-      };
-
-      return recognizer;
-    };
-
-    SpeechRecognitionWrapper.prototype = OriginalSpeechRecognition.prototype;
-    SpeechRecognitionWrapper.prototype.constructor = SpeechRecognitionWrapper;
-
-    if (window.SpeechRecognition) {
-      window.SpeechRecognition = SpeechRecognitionWrapper;
-    }
-    if (window.webkitSpeechRecognition) {
-      window.webkitSpeechRecognition = SpeechRecognitionWrapper;
-    }
-  }
-
-  interceptSpeechRecognition();
-
-  window.addEventListener('message', function(event) {
-    if (event.data) {
-      if (event.data.type === 'resolveMediaPermission') {
-        const { promiseId, granted } = event.data;
-        if (pendingMediaResolvers[promiseId]) {
-          pendingMediaResolvers[promiseId](granted);
-        }
-      }
-    }
-  });
-
-})();</script><script ws-interception-config="{&quot;parentOrigin&quot;:&quot;https://gemini.google.com&quot;,&quot;proxiedDomains&quot;:[]}" data-bard-client-injected="true">(function(){'use strict';var u=typeof Object.defineProperties=="function"?Object.defineProperty:function(b,d,e){if(b==Array.prototype||b==Object.prototype)return b;b[d]=e.value;return b};function v(b){b=["object"==typeof globalThis&&globalThis,b,"object"==typeof window&&window,"object"==typeof self&&self,"object"==typeof global&&global];for(var d=0;d<b.length;++d){var e=b[d];if(e&&e.Math==Math)return e}throw Error("Cannot find global object");}var w=v(this);
-function y(b,d){if(d)a:{var e=w;b=b.split(".");for(var h=0;h<b.length-1;h++){var k=b[h];if(!(k in e))break a;e=e[k]}b=b[b.length-1];h=e[b];d=d(h);d!=h&&d!=null&&u(e,b,{configurable:!0,writable:!0,value:d})}}function z(b){function d(h){return b.next(h)}function e(h){return b.throw(h)}return new Promise(function(h,k){function m(n){n.done?h(n.value):Promise.resolve(n.value).then(d,e).then(m,k)}m(b.next())})}y("globalThis",function(b){return b||w});/*
-
- Copyright The Closure Library Authors.
- SPDX-License-Identifier: Apache-2.0
-*/
-function A(b,d){function e(){}e.prototype=d.prototype;b.i=d.prototype;b.prototype=new e;b.prototype.constructor=b;b.h=function(h,k,m){for(var n=Array(arguments.length-2),p=2;p<arguments.length;p++)n[p-2]=arguments[p];return d.prototype[k].apply(h,n)}};function B(b,d,e="*"){function h(a){if(typeof a==="string")return F.encode(a).buffer;if(a instanceof ArrayBuffer)return a.slice(0);if(ArrayBuffer.isView(a))return a.buffer.slice(a.byteOffset,a.byteOffset+a.byteLength);throw Error("Invalid data type");}function k(a){a=h(a);var f={type:"send",data:new Uint8Array(a)},g;(g=r)==null||g.postMessage(f,[a])}function m(){if(!r)throw Error("Data port not captured yet.");r.onmessage=a=>{if(a.data.type==="message"){a=new MessageEvent("message",{data:G.decode(a.data.data)});
-let f;(f=c.onmessage)==null||f.call(c,a);c.dispatchEvent(a)}}}function n(){if(!t)throw Error("Control port not captured yet.");t.onmessage=a=>{switch(a.data.type){case "open":l=1;var f=new Event("open"),g;(g=c.onopen)==null||g.call(c,f);c.dispatchEvent(f);q.forEach(H=>{k(H)});q=[];break;case "close":g=a.data;l=3;g=new CloseEvent("close",{code:g.code,reason:g.reason,wasClean:g.wasClean});(f=c.onclose)==null||f.call(c,g);c.dispatchEvent(g);break;case "error":l=3;f=new Event("error");let x;(x=c.onerror)==
-null||x.call(c,f);c.dispatchEvent(f)}}}function p(a){return z(function*(){var f=new MessageChannel;t=f.port1;var g=new MessageChannel;r=g.port1;n();m();window.parent.postMessage({type:"websocket_open",portOrdering:["control","data"],url:b,protocols:a||[],connectionId:I},e,[f.port2,g.port2])}())}var c=Reflect.construct(EventTarget,[],new.target);c.CONNECTING=0;c.OPEN=1;c.CLOSING=2;c.CLOSED=3;c.url=b;c.binaryType="arraybuffer";c.protocol="";c.extensions="";var l=0,t=null,r=null,q=[],F=new TextEncoder,
-G=new TextDecoder;c.onopen=null;c.onmessage=null;c.onclose=null;c.onerror=null;Object.defineProperty(c,"readyState",{get:()=>l,enumerable:!0,configurable:!0});Object.defineProperty(c,"bufferedAmount",{get:()=>{var a=0;q.forEach(f=>{a+=typeof f==="string"?f.length:f.byteLength});return a},enumerable:!0,configurable:!0});var I=function(){var a;return((a=globalThis.crypto)==null?0:a.randomUUID)?globalThis.crypto.randomUUID():"xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,f=>{var g=Math.random()*
-16|0;return(f==="x"?g:g&3|8).toString(16)})}();c.send=a=>{if(l===1)a instanceof Blob?a.arrayBuffer().then(f=>{k(f)}):k(a);else if(l===0)if(typeof a==="string")q.push(a);else if(a instanceof ArrayBuffer||ArrayBuffer.isView(a))q.push(h(a));else throw Error("Sending Blob is not supported before the connection is open.");else console.debug("WebSocket send called in CLOSING or CLOSED state; ignored.")};c.close=(a=1E3,f="")=>{if(l!==2&&l!==3){l=2;a={type:"close",code:a,reason:f,wasClean:a===1E3};var g;
-(g=t)==null||g.postMessage(a)}};Promise.resolve().then(()=>p(d));return c}A(B,EventTarget);var C=document.currentScript,D=C==null?void 0:C.getAttribute("ws-interception-config");if(!D)throw Error("WebSocket Interceptor: Missing ws-interception-config attribute in the script tag.");var E=JSON.parse(D);if(!E.parentOrigin||typeof E.parentOrigin!=="string")throw Error("WebSocket Interceptor: Invalid parentOrigin in ws-interception-config");
-(function(b){var d=Object.getOwnPropertyDescriptor(window,"WebSocket");if(!d||d.writable||d.configurable)d=Object.assign(function(e,h){try{let k=(new URL(e)).hostname;if(b.proxiedDomains.some(m=>k===m||k.endsWith(`.${m}`)))return new B(e,h,b.parentOrigin)}catch(k){throw window.parent.postMessage({type:"websocket_blocked",url:e,reason:"blocked_invalid_url"},b.parentOrigin),new DOMException(`WebSocket connection to '${e}' is not allowed in Canvas.`,"SecurityError");}window.parent.postMessage({type:"websocket_blocked",
-url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMException(`WebSocket connection to '${e}' is not allowed in Canvas.`,"SecurityError");},{CONNECTING:0,OPEN:1,CLOSING:2,CLOSED:3}),Object.defineProperty(window,"WebSocket",{value:d,writable:!1,configurable:!1})})({proxiedDomains:E.proxiedDomains||[],parentOrigin:E.parentOrigin});}).call(this);
-</script><script data-bard-client-injected="true">((function(modelInformation) {
-  const originalFetch = window.fetch;
-  // TODO: b/421908508 - Move these out of the script and match all generative AI model calls.
-  let googleLlmBaseApiUrls = [
-    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.textModelName + ':streamGenerateContent',
-    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.textModelName + ':generateContent',
-    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageModelName + ':predict',
-    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageModelName + ':predictLongRunning',
-    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageEditModelName + ':generateContent',
-    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.imageTransformModelName + ':generateContent',
-    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.videoModelName + ':predict',
-    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.videoModelName + ':predictLongRunning',
-    'https://generativelanguage.googleapis.com/v1beta/models/' + modelInformation.ttsModelName + ':generateContent',
-  ];
-  modelInformation.deprecatedTextModelNames.forEach((modelName) => {
-    googleLlmBaseApiUrls.push(
-      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
-      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
-    );
-  });
-  modelInformation.deprecatedImageModelNames.forEach((modelName) => {
-    googleLlmBaseApiUrls.push(
-      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':predict',
-      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':predictLongRunning',
-      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
-      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
-    );
-  });
-  modelInformation.deprecatedGenerateImageModelNames.forEach((modelName) => {
-    googleLlmBaseApiUrls.push(
-      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
-      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
-    );
-  });
-  modelInformation.deprecatedImageTransformModelNames.forEach((modelName) => {
-    googleLlmBaseApiUrls.push(
-      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':generateContent',
-      'https://generativelanguage.googleapis.com/v1beta/models/' + modelName + ':streamGenerateContent',
-    );
-  });
-
-  const pendingFetchResolvers = {};
-  let nextPromiseId = 0;
-
-  function handleStringInput(input, optionsArgument) {
-    const actualUrl = input;
-    const fetchCallArgs = [actualUrl, optionsArgument];
-    const effectiveOptions = optionsArgument || {};
-    const bodyForApiKeyCheck = effectiveOptions.body;
-    const bodyForPostMessage = effectiveOptions.body;
-    return { actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage };
-  }
-
-  function handleRequestInput(input, optionsArgument) {
-    const actualUrl = input.url;
-    const fetchCallArgs = [input, optionsArgument];
-    const effectiveOptions = { method: input.method, headers: new Headers(input.headers) };
-    let bodyForApiKeyCheck;
-    let bodyForPostMessage;
-
-    if (optionsArgument) {
-      if (optionsArgument.method) effectiveOptions.method = optionsArgument.method;
-      if (optionsArgument.headers) effectiveOptions.headers = new Headers(optionsArgument.headers);
-      if ('body' in optionsArgument) {
-        bodyForApiKeyCheck = optionsArgument.body;
-        bodyForPostMessage = optionsArgument.body;
-      } else {
-        bodyForApiKeyCheck = undefined;
-        bodyForPostMessage = input.body;
-      }
-    } else {
-      bodyForApiKeyCheck = undefined;
-      bodyForPostMessage = input.body;
-    }
-    return { actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage };
-  }
-
-  window.fetch = function(input, optionsArgument) {
-    let actualUrl;
-    let fetchCallArgs;
-    let effectiveOptions = {};
-    let bodyForApiKeyCheck;
-    let bodyForPostMessage;
-
-    if (typeof input === 'string') {
-      ({actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage} = handleStringInput(input, optionsArgument));
-    } else if (input instanceof Request) {
-      ({actualUrl, fetchCallArgs, effectiveOptions, bodyForApiKeyCheck, bodyForPostMessage} = handleRequestInput(input, optionsArgument));
-    } else {
-      return originalFetch.apply(window, [input, optionsArgument]);
-    }
-
-    effectiveOptions.method = effectiveOptions.method || 'GET';
-    if (!effectiveOptions.headers) {
-      effectiveOptions.headers = new Headers();
-    }
-
-
-    if (typeof actualUrl === 'string' && googleLlmBaseApiUrls.some((url) => actualUrl.startsWith(url))) {
-      let apiKeyIsNull = true;
-
-      const regex = new RegExp("models/([^:]+)");
-      const modelNameMatch = actualUrl.match(regex);
-      const modelName = modelNameMatch ? modelNameMatch[1] : 'unspecified';
-
-
-      try {
-        const urlObject = new URL(actualUrl);  // Use URL object for robust parsing
-        const apiKeyParam = urlObject.searchParams.get('key');
-        if (apiKeyParam) {
-          apiKeyIsNull = false;
-        }
-      } catch (e) {
-        // Continue checks even if URL parsing fails
-      }
-
-      if (apiKeyIsNull && effectiveOptions.headers) {
-        const h = new Headers(effectiveOptions.headers);
-        const apiKeyHeaderValue = h.get('X-API-Key') || h.get('x-api-key');
-        if (apiKeyHeaderValue) {
-          apiKeyIsNull = false;
-          return originalFetch.apply(window, fetchCallArgs);
-        }
-      }
-
-      if (apiKeyIsNull && effectiveOptions.method && ['POST', 'PUT', 'PATCH'].includes(effectiveOptions.method.toUpperCase()) && typeof bodyForApiKeyCheck === 'string') {
-        try {
-          const bodyData = JSON.parse(bodyForApiKeyCheck);
-          if (bodyData && bodyData.apiKey) {
-            apiKeyIsNull = false;
-            return originalFetch.apply(window, fetchCallArgs);
-          }
-        } catch (e) {
-          // Ignore JSON parsing errors
-        }
-      }
-
-      if(apiKeyIsNull) {
-        const promiseId = nextPromiseId++;
-        const promise = new Promise((resolve) => {
-          pendingFetchResolvers[promiseId] = (resolvedResponse) => {
-            delete pendingFetchResolvers[promiseId];
-            resolve(resolvedResponse);
-          };
-        });
-
-        let serializedBodyForPostMessage;
-        if (typeof bodyForPostMessage === 'string' || bodyForPostMessage == null) {
-            serializedBodyForPostMessage = bodyForPostMessage;
-        } else if (bodyForPostMessage instanceof ReadableStream) {
-            serializedBodyForPostMessage = null;
-        } else {
-            try {
-                serializedBodyForPostMessage = JSON.stringify(bodyForPostMessage);
-            } catch (e) {
-                serializedBodyForPostMessage = null;
-            }
-        }
-
-        const messageOptions = {
-            method: effectiveOptions.method,
-            headers: Object.fromEntries(new Headers(effectiveOptions.headers).entries()),
-            body: serializedBodyForPostMessage
-        };
-
-        window.parent.postMessage({
-          type: 'requestFetch',
-          url: actualUrl,
-          modelName: modelName,
-          options: messageOptions,
-          promiseId: promiseId,
-        }, '*');
-
-        return promise;
-      }
-      return originalFetch.apply(window, fetchCallArgs);
-    }
-    return originalFetch.apply(window, fetchCallArgs);
-  };
-
-  window.addEventListener('message', function(event) {
-    if (event.data && event.data.type === 'resolveFetch') {
-      const { promiseId, response } = event.data;
-      if (pendingFetchResolvers[promiseId]) {
-        try {
-          const reconstructedResponse = new Response(response.body, {
-            status: response.status,
-            statusText: response.statusText,
-            headers: new Headers(response.headers),
-          });
-          pendingFetchResolvers[promiseId](reconstructedResponse);
-        } catch (error) {
-          pendingFetchResolvers[promiseId](new Response(null, { status: 500, statusText: "Interceptor Response Reconstruction Error" }));
-        }
-      }
-    }
-  });
-
-}))({"textModelName":"gemini-3.5-flash-lite","imageModelName":"imagen-4.0-generate-001","imageEditModelName":"gemini-3.1-flash-image","imageTransformModelName":"gemini-3-pro-image","videoModelName":"veo-2.0-generate-001","ttsModelName":"gemini-2.5-flash-preview-tts","deprecatedTextModelNames":["gemini-2.0-flash","gemini-2.5-flash","gemini-2.5-flash-preview-04-17","gemini-2.5-flash-preview-05-20","gemini-2.5-flash-preview-09-2025","gemini-3-flash-preview","gemini-3.8-flash"],"deprecatedImageModelNames":["imagen-3.0-generate-001","imagen-3.0-generate-002"],"deprecatedGenerateImageModelNames":["gemini-2.5-flash-image-preview","gemini-2.5-flash-image","gemini-3.1-flash-image-preview"],"deprecatedImageTransformModelNames":["gemini-3-pro-image-preview-11-2025"]})</script><script data-bard-client-injected="true">(function() {
-  const OVERLAY_SELECTOR =
-    'dialog[open], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="combobox"]';
-
-  function isVisibleOverlay(element) {
-    if (element.closest('[hidden], [aria-hidden="true"], [inert]')) {
-      return false;
-    }
-    if (window.getComputedStyle(element).visibility === 'hidden') {
-      return false;
-    }
-    for (let cur = element; cur; cur = cur.parentElement) {
-      if (window.getComputedStyle(cur).display === 'none') {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  function hasOpenOverlay() {
-    const candidates = document.querySelectorAll(OVERLAY_SELECTOR);
-    for (let i = 0; i < candidates.length; i++) {
-      if (isVisibleOverlay(candidates[i])) {
-        return true;
-      }
-    }
-    try {
-      if (document.querySelector('[popover]:popover-open')) {
-        return true;
-      }
-    } catch (e) {
-      // Ignore engines that do not support :popover-open.
-    }
-    return false;
-  }
-
-  function isNonEmptySearchInput(target) {
-    return (
-      Boolean(target) &&
-      target.tagName === 'INPUT' &&
-      typeof target.type === 'string' &&
-      target.type.toLowerCase() === 'search' &&
-      typeof target.value === 'string' &&
-      target.value.length > 0
-    );
-  }
-
-  function shouldIgnoreEscape(event) {
-    return (
-      event.key !== 'Escape' ||
-      event.altKey ||
-      event.ctrlKey ||
-      event.metaKey ||
-      event.shiftKey ||
-      event.isComposing ||
-      event.repeat ||
-      event.keyCode === 229 ||
-      isNonEmptySearchInput(event.target)
-    );
-  }
-
-  let shouldIgnoreCaptureState = false;
-
-  window.addEventListener(
-    'keydown',
-    function(event) {
-      if (event.key === 'Escape') {
-        shouldIgnoreCaptureState =
-          hasOpenOverlay() || isNonEmptySearchInput(event.target);
-      }
-    },
-    {capture: true},
-  );
-
-  window.addEventListener('keydown', function(event) {
-    if (
-      shouldIgnoreEscape(event) ||
-      event.defaultPrevented ||
-      shouldIgnoreCaptureState
-    ) {
-      return;
-    }
-    const wasBlockedOnCapture = shouldIgnoreCaptureState;
-    queueMicrotask(function() {
-      if (event.defaultPrevented || wasBlockedOnCapture) {
-        return;
-      }
-      if (window.parent && window.parent !== window) {
-        window.parent.postMessage({'type': 'escapeKey'}, '*');
-      }
-    });
-  });
-})();</script><script data-bard-client-injected="true">(function() {
-  function normalizeSlug(str) {
-    try {
-      return str
-        .trim()
-        .toLowerCase()
-        .replace(/[^p{L}p{N}s_-]/gu, '')
-        .replace(/s+/g, '-');
-    } catch (e) {
-      return str
-        .trim()
-        .toLowerCase()
-        .replace(/[^a-z0-9s_-]/g, '')
-        .replace(/s+/g, '-');
-    }
-  }
-
-  function findTargetElement(hash) {
-    if (!hash || hash === '#') {
-      return null;
-    }
-    const rawId = hash.startsWith('#') ? hash.slice(1) : hash;
-    let decodedId = rawId;
-    try {
-      decodedId = decodeURIComponent(rawId);
-    } catch (e) {
-      // Ignore URI malformed errors.
-    }
-
-    // 1. Direct ID match (raw and decoded).
-    let target = document.getElementById(rawId) || document.getElementById(decodedId);
-    if (target) {
-      return target;
-    }
-
-    // 2. Name attribute match (<a name="...">).
-    try {
-      if (typeof CSS !== 'undefined' && CSS.escape) {
-        target =
-          document.querySelector('[name="' + CSS.escape(rawId) + '"]') ||
-          document.querySelector('[name="' + CSS.escape(decodedId) + '"]');
-      } else {
-        const namedElements = document.getElementsByName(rawId);
-        if (namedElements && namedElements.length > 0) {
-          return namedElements[0];
-        }
-      }
-    } catch (e) {
-      // Ignore querySelector syntax errors.
-    }
-    if (target) {
-      return target;
-    }
-
-    // 3. Match heading text by slug (for Markdown TOCs where headings lack explicit IDs).
-    const targetSlug = normalizeSlug(decodedId);
-    if (targetSlug) {
-      for (const heading of document.querySelectorAll('h1, h2, h3, h4, h5, h6')) {
-        if (normalizeSlug(heading.textContent || '') === targetSlug) {
-          return heading;
-        }
-      }
-    }
-
-    return null;
-  }
-
-  document.addEventListener('click', function(event) {
-    const target = event.target;
-    const anchor = target && typeof target.closest === 'function' ? target.closest('a') : null;
-    if (!anchor) {
-      return;
-    }
-
-    const href = anchor.getAttribute('href');
-    if (
-      !href ||
-      href.trim().toLowerCase().startsWith('javascript:') ||
-      anchor.hasAttribute('download')
-    ) {
-      return;
-    }
-
-    // Check if the link is an in-page hash / anchor link.
-    if (href.startsWith('#')) {
-      event.preventDefault();
-      const targetElement = findTargetElement(href);
-      if (targetElement) {
-        targetElement.scrollIntoView({behavior: 'smooth', block: 'start'});
-      }
-      return;
-    }
-
-    // Check if the URL has the same origin/pathname but with a hash.
-    try {
-      const url = new URL(anchor.href, window.location.href);
-      if (
-        url.hash &&
-        url.origin === window.location.origin &&
-        url.pathname === window.location.pathname
-      ) {
-        event.preventDefault();
-        const targetElement = findTargetElement(url.hash);
-        if (targetElement) {
-          targetElement.scrollIntoView({behavior: 'smooth', block: 'start'});
-        }
-        return;
-      }
-    } catch (e) {
-      // Fall through if URL parsing fails.
-    }
-
-    // For all external or full navigation links, prevent iframe-level navigation
-    // (which breaks in AGSA WebView or sandboxed iframes) and ensure they open
-    // safely in a new tab/window.
-    if (anchor.target !== '_blank') {
-      event.preventDefault();
-      window.open(anchor.href, '_blank', 'noopener,noreferrer');
-    }
-  }, {capture: true});
-})();</script><script data-bard-client-injected="true">(function(){'use strict';function a(){window.parent.postMessage({type:"interaction"},"*")}window.addEventListener("click",a,{capture:!0,passive:!0});window.addEventListener("touchstart",a,{capture:!0,passive:!0});window.addEventListener("keydown",a,{capture:!0,passive:!0});}).call(this);
-</script><script data-bard-client-injected="true">(function() {
-  const originalConsoleLog = console.log;
-  const originalConsoleError = console.error;
-
-    /**
-   * Normalizes an error event or a promise rejection reason into a structured error object.
-   * @param {*} errorEventOrReason The error object or reason.
-   * @return {object} Structured error data { message, name, stack }.
-   */
-  function getErrorObject(errorEventOrReason) {
-    if (errorEventOrReason instanceof Error) {
-      return {
-        message: errorEventOrReason.message,
-        name: errorEventOrReason.name,
-        stack: errorEventOrReason.stack,
-      };
-    }
-    // Fallback for non-Error objects.
-    try {
-      return {
-        message: JSON.stringify(errorEventOrReason),
-        name: 'UnknownErrorType',
-        stack: null,
-      };
-    } catch (e) {
-      return {
-        message: String(errorEventOrReason),
-        name: 'UnknownErrorTypeNonStringifiable',
-        stack: null,
-      };
-    }
-  }
-
-  /**
-   * Converts an array of arguments (from log/error) into a single string.
-   * Handles Error objects specially to include their message and stack.
-   * @param {Array<*>} args - Arguments passed to console methods.
-   * @return {string} A string representation of the arguments.
-   */
-  function stringifyArgs(args) {
-    return args
-      .map((arg) => {
-        if (arg instanceof Error) {
-          const {message, stack} = arg;
-          return `Error: ${message}${stack ? ('\nStack: ' + stack) : ''}`;
-        }
-        if (typeof arg === 'object' && arg !== null) {
-          try {
-            return JSON.stringify(arg);
-          } catch (error) {
-            return '[Circular Object]';
-          }
-        } else {
-          return String(arg);
-        }
-      })
-      .join(' ');
-  }
-
-  console.log = function(...args) {
-    const logString = stringifyArgs(args);
-    window.parent.postMessage({ type: 'log', message: logString }, '*');
-    originalConsoleLog.apply(console, args);
-  };
-
-  console.error = function(...args) {
-    let errorData;
-    if (args.length > 0 && args[0] instanceof Error) {
-      const err = args[0];
-      // If the first arg is an Error, capture its details.
-      errorData = {
-        type: 'error',
-        source: 'CONSOLE_ERROR',
-        ...getErrorObject(err),
-        rawArgsString: stringifyArgs(args.slice(1)),
-        timestamp: new Date().toISOString(),
-      };
-    } else {
-      // If not an Error object, treat all args as a general error message.
-      errorData = {
-        type: 'error',
-        source: 'CONSOLE_ERROR',
-        message: stringifyArgs(args),
-        name: 'ConsoleLoggedError',
-        stack: null,
-        timestamp: new Date().toISOString(),
-      };
-    }
-    window.parent.postMessage(errorData, '*');
-    originalConsoleError.apply(console, args);
-  };
-
-  // Listen for global unhandled synchronous errors.
-  window.addEventListener('error', function(event) {
-    const errorDetails = event.error ? getErrorObject(event.error) : {
-      message: event.message,
-      name: 'GlobalError',
-      stack: null,
-      filename: event.filename,
-      lineno: event.lineno,
-      colno: event.colno,
-    };
-
-    window.parent.postMessage({
-      type: 'error',
-      source: 'global',
-      ...errorDetails,
-      message: errorDetails.message || event.message,
-      timestamp: new Date().toISOString(),
-    }, '*');
-  });
-
-  // Listen for unhandled promise rejections (asynchronous errors).
-  window.addEventListener('unhandledrejection', function(event) {
-    const errorDetails = getErrorObject(event.reason);
-
-    window.parent.postMessage({
-      type: 'error',
-      source: 'unhandledrejection',
-      ...errorDetails,
-      message: errorDetails.message || 'Unhandled Promise Rejection',
-      timestamp: new Date().toISOString(),
-    }, '*');
-  });
-
-})();</script>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <meta name="theme-color" content="#090B0E">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="DUKE">
+<html lang="en" class="dark" data-theme="midnight">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#090B0E" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="DUKE" />
   <title>DUKE — Dark Habit Tracker</title>
   <script>
     // Dynamically attach a PWA Web App Manifest for Android "Install App / Add to Home Screen"
@@ -798,12 +35,12 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     link.rel = 'manifest';
     link.href = manifestUrl;
     document.head.appendChild(link);
-  </script><link rel="manifest" href="blob:https://57sbybg0fw2ckir80awhe5idxan5al8j2y0gw7tll2zta5mpsr-h1045175073.scf.usercontent.goog/b312d60e-5369-4c58-9df8-2224cd3977d8">
+  </script>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest" crossorigin="anonymous"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <script>
     tailwind.config = {
       darkMode: 'class',
@@ -886,190 +123,66 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     .pop-check { animation: popCheck 0.28s cubic-bezier(0.34, 1.56, 0.64, 1); }
     @keyframes glowPulse { 0%, 100% { box-shadow: 0 0 24px rgba(16, 185, 129, 0.15); } 50% { box-shadow: 0 0 38px rgba(16, 185, 129, 0.35); } }
     .glow-reactor { animation: glowPulse 3s infinite ease-in-out; }
+    .app-shell {
+      height: 100vh;
+      height: 100svh;
+      max-height: 100dvh;
+    }
+    @media (min-width: 640px) {
+      .app-shell {
+        height: 92vh;
+        max-height: 960px;
+      }
+    }
+    .safe-bottom-nav {
+      padding-bottom: calc(0.625rem + env(safe-area-inset-bottom, 0px));
+    }
+    .safe-main-scroll {
+      padding-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
+    }
   </style>
-<style>*, ::before, ::after{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }::backdrop{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }/* ! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com */*,::after,::before{box-sizing:border-box;border-width:0;border-style:solid;border-color:#e5e7eb}::after,::before{--tw-content:''}:host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;tab-size:4;font-family:Inter, sans-serif;font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,pre,samp{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:transparent;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:baseline}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre{margin:0}fieldset{margin:0;padding:0}legend{padding:0}menu,ol,ul{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}[role=button],button{cursor:pointer}:disabled{cursor:default}audio,canvas,embed,iframe,img,object,svg,video{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0, 0, 0, 0);white-space:nowrap;border-width:0}.absolute{position:absolute}.relative{position:relative}.inset-0{inset:0px}.inset-x-0{left:0px;right:0px}.bottom-0{bottom:0px}.left-1\/2{left:50%}.top-5{top:1.25rem}.z-30{z-index:30}.z-40{z-index:40}.z-50{z-index:50}.z-\[60\]{z-index:60}.mx-auto{margin-left:auto;margin-right:auto}.mb-2{margin-bottom:0.5rem}.mb-3{margin-bottom:0.75rem}.mb-4{margin-bottom:1rem}.mt-0\.5{margin-top:0.125rem}.mt-1{margin-top:0.25rem}.mt-3{margin-top:0.75rem}.mt-5{margin-top:1.25rem}.block{display:block}.flex{display:flex}.inline-flex{display:inline-flex}.grid{display:grid}.hidden{display:none}.h-1{height:0.25rem}.h-10{height:2.5rem}.h-12{height:3rem}.h-2{height:0.5rem}.h-4{height:1rem}.h-5{height:1.25rem}.h-6{height:1.5rem}.h-7{height:1.75rem}.h-9{height:2.25rem}.h-\[100dvh\]{height:100dvh}.h-1\.5{height:0.375rem}.h-24{height:6rem}.h-3\.5{height:0.875rem}.h-full{height:100%}.h-2\.5{height:0.625rem}.max-h-\[92dvh\]{max-height:92dvh}.min-h-screen{min-height:100vh}.w-10{width:2.5rem}.w-11{width:2.75rem}.w-12{width:3rem}.w-2{width:0.5rem}.w-4{width:1rem}.w-5{width:1.25rem}.w-6{width:1.5rem}.w-7{width:1.75rem}.w-9{width:2.25rem}.w-full{width:100%}.w-1\.5{width:0.375rem}.w-24{width:6rem}.w-3\.5{width:0.875rem}.w-2\.5{width:0.625rem}.min-w-0{min-width:0px}.max-w-\[320px\]{max-width:320px}.max-w-\[340px\]{max-width:340px}.max-w-\[460px\]{max-width:460px}.flex-1{flex:1 1 0%}.shrink-0{flex-shrink:0}.-translate-x-1\/2{--tw-translate-x:-50%;transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.-rotate-90{--tw-rotate:-90deg;transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}@keyframes ping{75%, 100%{transform:scale(2);opacity:0}}.animate-ping{animation:ping 1s cubic-bezier(0, 0, 0.2, 1) infinite}.cursor-pointer{cursor:pointer}.resize-none{resize:none}.grid-cols-2{grid-template-columns:repeat(2, minmax(0, 1fr))}.grid-cols-5{grid-template-columns:repeat(5, minmax(0, 1fr))}.grid-cols-7{grid-template-columns:repeat(7, minmax(0, 1fr))}.flex-col{flex-direction:column}.items-end{align-items:flex-end}.items-center{align-items:center}.justify-center{justify-content:center}.justify-between{justify-content:space-between}.justify-around{justify-content:space-around}.gap-1{gap:0.25rem}.gap-1\.5{gap:0.375rem}.gap-2{gap:0.5rem}.gap-2\.5{gap:0.625rem}.gap-3{gap:0.75rem}.space-y-2\.5 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(0.625rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(0.625rem * var(--tw-space-y-reverse))}.space-y-3\.5 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(0.875rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(0.875rem * var(--tw-space-y-reverse))}.space-y-4 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(1rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(1rem * var(--tw-space-y-reverse))}.space-y-1\.5 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(0.375rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(0.375rem * var(--tw-space-y-reverse))}.space-y-3 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(0.75rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(0.75rem * var(--tw-space-y-reverse))}.overflow-hidden{overflow:hidden}.overflow-x-auto{overflow-x:auto}.overflow-y-auto{overflow-y:auto}.truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rounded-2xl{border-radius:1rem}.rounded-3xl{border-radius:1.5rem}.rounded-full{border-radius:9999px}.rounded-lg{border-radius:0.5rem}.rounded-xl{border-radius:0.75rem}.rounded-\[14px\]{border-radius:14px}.rounded-t-\[32px\]{border-top-left-radius:32px;border-top-right-radius:32px}.border{border-width:1px}.border-b{border-bottom-width:1px}.border-t{border-top-width:1px}.border-dashed{border-style:dashed}.border-borderSubtle{border-color:var(--color-border)}.border-coralAccent\/30{border-color:rgb(244 63 94 / 0.3)}.border-emeraldAccent{border-color:var(--color-accent)}.border-\[\#7C8BFF\]{--tw-border-opacity:1;border-color:rgb(124 139 255 / var(--tw-border-opacity, 1))}.border-coralAccent\/25{border-color:rgb(244 63 94 / 0.25)}.bg-amberAccent\/15{background-color:rgb(245 158 11 / 0.15)}.bg-bg{background-color:var(--color-bg)}.bg-black\/75{background-color:rgb(0 0 0 / 0.75)}.bg-black\/80{background-color:rgb(0 0 0 / 0.8)}.bg-borderSubtle{background-color:var(--color-border)}.bg-coralAccent{--tw-bg-opacity:1;background-color:rgb(244 63 94 / var(--tw-bg-opacity, 1))}.bg-coralAccent\/15{background-color:rgb(244 63 94 / 0.15)}.bg-emeraldAccent{background-color:var(--color-accent)}.bg-surface{background-color:var(--color-surface)}.bg-surfaceLight{background-color:var(--color-surface-light)}.bg-transparent{background-color:transparent}.bg-indigoAccent\/20{background-color:rgb(99 102 241 / 0.2)}.bg-white{--tw-bg-opacity:1;background-color:rgb(255 255 255 / var(--tw-bg-opacity, 1))}.bg-\[\#7C8BFF\]\/15{background-color:rgb(124 139 255 / 0.15)}.bg-amberAccent{--tw-bg-opacity:1;background-color:rgb(245 158 11 / var(--tw-bg-opacity, 1))}.bg-coralAccent\/10{background-color:rgb(244 63 94 / 0.1)}.bg-indigoAccent{--tw-bg-opacity:1;background-color:rgb(99 102 241 / var(--tw-bg-opacity, 1))}.bg-indigoAccent\/15{background-color:rgb(99 102 241 / 0.15)}.bg-skyAccent\/15{background-color:rgb(14 165 233 / 0.15)}.bg-gradient-to-b{background-image:linear-gradient(to bottom, var(--tw-gradient-stops))}.bg-gradient-to-r{background-image:linear-gradient(to right, var(--tw-gradient-stops))}.bg-gradient-to-br{background-image:linear-gradient(to bottom right, var(--tw-gradient-stops))}.from-emeraldAccent{--tw-gradient-from:var(--color-accent) var(--tw-gradient-from-position);--tw-gradient-to:rgb(255 255 255 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.from-surface{--tw-gradient-from:var(--color-surface) var(--tw-gradient-from-position);--tw-gradient-to:rgb(255 255 255 / 0) var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--tw-gradient-to)}.via-surface{--tw-gradient-to:rgb(255 255 255 / 0)  var(--tw-gradient-to-position);--tw-gradient-stops:var(--tw-gradient-from), var(--color-surface) var(--tw-gradient-via-position), var(--tw-gradient-to)}.to-emerald-400{--tw-gradient-to:#34d399 var(--tw-gradient-to-position)}.to-surface{--tw-gradient-to:var(--color-surface) var(--tw-gradient-to-position)}.to-indigoAccent{--tw-gradient-to:#6366F1 var(--tw-gradient-to-position)}.stroke-\[2\.5\]{stroke-width:2.5}.p-0{padding:0px}.p-1{padding:0.25rem}.p-3{padding:0.75rem}.p-3\.5{padding:0.875rem}.p-5{padding:1.25rem}.p-4{padding:1rem}.p-7{padding:1.75rem}.p-\[2px\]{padding:2px}.p-2\.5{padding:0.625rem}.px-2{padding-left:0.5rem;padding-right:0.5rem}.px-2\.5{padding-left:0.625rem;padding-right:0.625rem}.px-3\.5{padding-left:0.875rem;padding-right:0.875rem}.px-4{padding-left:1rem;padding-right:1rem}.py-1{padding-top:0.25rem;padding-bottom:0.25rem}.py-2{padding-top:0.5rem;padding-bottom:0.5rem}.py-2\.5{padding-top:0.625rem;padding-bottom:0.625rem}.py-3\.5{padding-top:0.875rem;padding-bottom:0.875rem}.px-1{padding-left:0.25rem;padding-right:0.25rem}.px-5{padding-left:1.25rem;padding-right:1.25rem}.py-0\.5{padding-top:0.125rem;padding-bottom:0.125rem}.py-1\.5{padding-top:0.375rem;padding-bottom:0.375rem}.px-3{padding-left:0.75rem;padding-right:0.75rem}.py-3{padding-top:0.75rem;padding-bottom:0.75rem}.pb-28{padding-bottom:7rem}.pb-3\.5{padding-bottom:0.875rem}.pt-0\.5{padding-top:0.125rem}.pt-1{padding-top:0.25rem}.pt-1\.5{padding-top:0.375rem}.pt-2{padding-top:0.5rem}.pt-3{padding-top:0.75rem}.pt-5{padding-top:1.25rem}.text-left{text-align:left}.text-center{text-align:center}.text-\[10px\]{font-size:10px}.text-\[11px\]{font-size:11px}.text-base{font-size:1rem;line-height:1.5rem}.text-sm{font-size:0.875rem;line-height:1.25rem}.text-xl{font-size:1.25rem;line-height:1.75rem}.text-xs{font-size:0.75rem;line-height:1rem}.text-2xl{font-size:1.5rem;line-height:2rem}.text-\[9px\]{font-size:9px}.text-lg{font-size:1.125rem;line-height:1.75rem}.font-bold{font-weight:700}.font-extrabold{font-weight:800}.font-medium{font-weight:500}.font-semibold{font-weight:600}.uppercase{text-transform:uppercase}.leading-snug{line-height:1.375}.leading-tight{line-height:1.25}.tracking-tight{letter-spacing:-0.025em}.tracking-wider{letter-spacing:0.05em}.text-amberAccent{--tw-text-opacity:1;color:rgb(245 158 11 / var(--tw-text-opacity, 1))}.text-bg{color:var(--color-bg)}.text-coralAccent{--tw-text-opacity:1;color:rgb(244 63 94 / var(--tw-text-opacity, 1))}.text-emeraldAccent{color:var(--color-accent)}.text-gray-300{--tw-text-opacity:1;color:rgb(209 213 219 / var(--tw-text-opacity, 1))}.text-gray-400{--tw-text-opacity:1;color:rgb(156 163 175 / var(--tw-text-opacity, 1))}.text-gray-500{--tw-text-opacity:1;color:rgb(107 114 128 / var(--tw-text-opacity, 1))}.text-white{--tw-text-opacity:1;color:rgb(255 255 255 / var(--tw-text-opacity, 1))}.text-indigoAccent{--tw-text-opacity:1;color:rgb(99 102 241 / var(--tw-text-opacity, 1))}.text-\[\#7C8BFF\]{--tw-text-opacity:1;color:rgb(124 139 255 / var(--tw-text-opacity, 1))}.text-skyAccent{--tw-text-opacity:1;color:rgb(14 165 233 / var(--tw-text-opacity, 1))}.placeholder-gray-500::placeholder{--tw-placeholder-opacity:1;color:rgb(107 114 128 / var(--tw-placeholder-opacity, 1))}.shadow-2xl{--tw-shadow:0 25px 50px -12px rgb(0 0 0 / 0.25);--tw-shadow-colored:0 25px 50px -12px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-inner{--tw-shadow:inset 0 2px 4px 0 rgb(0 0 0 / 0.05);--tw-shadow-colored:inset 0 2px 4px 0 var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-lg{--tw-shadow:0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);--tw-shadow-colored:0 10px 15px -3px var(--tw-shadow-color), 0 4px 6px -4px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-sm{--tw-shadow:0 1px 2px 0 rgb(0 0 0 / 0.05);--tw-shadow-colored:0 1px 2px 0 var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-xl{--tw-shadow:0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);--tw-shadow-colored:0 20px 25px -5px var(--tw-shadow-color), 0 8px 10px -6px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-md{--tw-shadow:0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);--tw-shadow-colored:0 4px 6px -1px var(--tw-shadow-color), 0 2px 4px -2px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}.shadow-emerald-500\/25{--tw-shadow-color:rgb(16 185 129 / 0.25);--tw-shadow:var(--tw-shadow-colored)}.shadow-rose-500\/20{--tw-shadow-color:rgb(244 63 94 / 0.2);--tw-shadow:var(--tw-shadow-colored)}.shadow-emerald-500\/10{--tw-shadow-color:rgb(16 185 129 / 0.1);--tw-shadow:var(--tw-shadow-colored)}.shadow-emerald-500\/20{--tw-shadow-color:rgb(16 185 129 / 0.2);--tw-shadow:var(--tw-shadow-colored)}.shadow-indigo-500\/20{--tw-shadow-color:rgb(99 102 241 / 0.2);--tw-shadow:var(--tw-shadow-colored)}.backdrop-blur-md{--tw-backdrop-blur:blur(12px);-webkit-backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia);backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia)}.backdrop-blur-sm{--tw-backdrop-blur:blur(4px);-webkit-backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia);backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia)}.backdrop-blur-xl{--tw-backdrop-blur:blur(24px);-webkit-backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia);backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia)}.transition-all{transition-property:all;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.transition-colors{transition-property:color, background-color, border-color, fill, stroke, -webkit-text-decoration-color;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke, -webkit-text-decoration-color;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.duration-300{transition-duration:300ms}.duration-500{transition-duration:500ms}.after\:absolute::after{content:var(--tw-content);position:absolute}.after\:left-0\.5::after{content:var(--tw-content);left:0.125rem}.after\:top-0\.5::after{content:var(--tw-content);top:0.125rem}.after\:h-5::after{content:var(--tw-content);height:1.25rem}.after\:w-5::after{content:var(--tw-content);width:1.25rem}.after\:rounded-full::after{content:var(--tw-content);border-radius:9999px}.after\:bg-white::after{content:var(--tw-content);--tw-bg-opacity:1;background-color:rgb(255 255 255 / var(--tw-bg-opacity, 1))}.after\:transition-all::after{content:var(--tw-content);transition-property:all;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.after\:content-\[\'\'\]::after{--tw-content:'';content:var(--tw-content)}.hover\:border-amberAccent:hover{--tw-border-opacity:1;border-color:rgb(245 158 11 / var(--tw-border-opacity, 1))}.hover\:border-emeraldAccent:hover{border-color:var(--color-accent)}.hover\:border-indigoAccent:hover{--tw-border-opacity:1;border-color:rgb(99 102 241 / var(--tw-border-opacity, 1))}.hover\:border-skyAccent:hover{--tw-border-opacity:1;border-color:rgb(14 165 233 / var(--tw-border-opacity, 1))}.hover\:text-white:hover{--tw-text-opacity:1;color:rgb(255 255 255 / var(--tw-text-opacity, 1))}.focus\:border-emeraldAccent:focus{border-color:var(--color-accent)}.focus\:outline-none:focus{outline:2px solid transparent;outline-offset:2px}.peer:checked ~ .peer-checked\:bg-emeraldAccent{background-color:var(--color-accent)}.peer:checked ~ .peer-checked\:after\:translate-x-5::after{content:var(--tw-content);--tw-translate-x:1.25rem;transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}@media (min-width: 640px){.sm\:hidden{display:none}.sm\:h-\[92vh\]{height:92vh}.sm\:max-h-\[960px\]{max-height:960px}.sm\:items-center{align-items:center}.sm\:rounded-\[32px\]{border-radius:32px}.sm\:rounded-\[40px\]{border-radius:40px}.sm\:border{border-width:1px}.sm\:p-4{padding:1rem}.sm\:py-4{padding-top:1rem;padding-bottom:1rem}.sm\:shadow-2xl{--tw-shadow:0 25px 50px -12px rgb(0 0 0 / 0.25);--tw-shadow-colored:0 25px 50px -12px var(--tw-shadow-color);box-shadow:var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow)}}</style></head>
-<body class="min-h-screen flex items-center justify-center sm:py-4">
+</head>
+<body class="min-h-screen flex items-center justify-center sm:py-4 overflow-hidden">
 
-  <!-- Mobile App Container (Optimized for 1080x2400 / 20:9 Portrait & Responsive Viewports) -->
-  <div id="app" class="relative w-full max-w-[460px] h-[100dvh] sm:h-[92vh] sm:max-h-[960px] bg-bg sm:rounded-[40px] sm:border border-borderSubtle sm:shadow-2xl flex flex-col overflow-hidden">
+  <!-- Mobile App Container (Optimized for Android 1080x2400 & Responsive Viewports) -->
+  <div id="app" class="app-shell relative w-full max-w-[460px] bg-bg sm:rounded-[40px] sm:border border-borderSubtle sm:shadow-2xl flex flex-col overflow-hidden">
 
     <!-- Toast Notification -->
-    <div id="toast" class="absolute top-5 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-2xl bg-surfaceLight border border-borderSubtle shadow-xl flex items-center gap-2 text-xs font-semibold animate-fade-in hidden">
+    <div id="toast" class="hidden absolute top-5 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-2xl bg-surfaceLight border border-borderSubtle shadow-xl flex items-center gap-2 text-xs font-semibold animate-fade-in">
       <span id="toast-dot" class="w-2 h-2 rounded-full bg-emeraldAccent"></span>
-      <span id="toast-msg" class="text-white">App file downloaded!</span>
+      <span id="toast-msg" class="text-white">Saved</span>
     </div>
 
     <!-- Scrollable Main Content -->
-    <main id="main-content" class="flex-1 overflow-y-auto no-scrollbar pb-28 px-4 pt-5">
-        <div class="space-y-4 animate-fade-in">
-          <h1 class="text-xl font-extrabold text-white">Settings</h1>
-
-          <!-- UI Layout Backup Switcher -->
-          <div class="bg-surface border border-borderSubtle rounded-3xl p-4 space-y-3">
-            <div class="flex items-center gap-3">
-              <div class="w-9 h-9 rounded-xl bg-indigoAccent/15 text-indigoAccent flex items-center justify-center">
-                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="layout-template" aria-hidden="true" class="lucide lucide-layout-template w-4 h-4"><rect width="18" height="7" x="3" y="3" rx="1"></rect><rect width="9" height="7" x="3" y="14" rx="1"></rect><rect width="5" height="7" x="16" y="14" rx="1"></rect></svg>
-              </div>
-              <div>
-                <div class="text-sm font-bold text-white">Dashboard UI Design</div>
-                <div class="text-[11px] text-gray-400">Classic UI is backed up — switch anytime</div>
-              </div>
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-              <button onclick="setUiMode('new')" class="py-2.5 rounded-2xl border text-xs font-bold tap-scale border-[#7C8BFF] bg-[#7C8BFF]/15 text-[#7C8BFF]">New Dashboard</button>
-              <button onclick="setUiMode('classic')" class="py-2.5 rounded-2xl border text-xs font-bold tap-scale border-borderSubtle bg-bg/60 text-gray-400">Classic Backup UI</button>
-            </div>
-          </div>
-
-          <!-- Theme Selector -->
-          <div class="bg-surface border border-borderSubtle rounded-3xl p-4 space-y-3">
-            <div class="flex items-center gap-3">
-              <div class="w-9 h-9 rounded-xl bg-emeraldAccent/15 text-emeraldAccent flex items-center justify-center">
-                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="palette" aria-hidden="true" class="lucide lucide-palette w-4 h-4"><path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z"></path><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"></circle><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"></circle><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"></circle><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"></circle></svg>
-              </div>
-              <div>
-                <div class="text-sm font-bold text-white">App Theme</div>
-                <div class="text-[11px] text-gray-400">Personalize DUKE's look and feel</div>
-              </div>
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-              
-                  <button onclick="applyTheme('midnight')" class="p-2.5 rounded-2xl border text-left transition-all tap-scale flex items-center gap-2.5 border-emeraldAccent bg-emeraldAccent/10">
-                    <span class="w-6 h-6 rounded-lg border border-borderSubtle shrink-0 flex items-center justify-center" style="background-color: #090B0E;">
-                      <span class="w-2.5 h-2.5 rounded-full" style="background-color: #10B981;"></span>
-                    </span>
-                    <div class="min-w-0">
-                      <div class="text-xs font-bold text-white truncate">Midnight</div>
-                      <div class="text-[9px] text-gray-400 truncate">Classic sleek dark</div>
-                    </div>
-                  </button>
-                
-                  <button onclick="applyTheme('matrix')" class="p-2.5 rounded-2xl border text-left transition-all tap-scale flex items-center gap-2.5 border-borderSubtle bg-bg/60">
-                    <span class="w-6 h-6 rounded-lg border border-borderSubtle shrink-0 flex items-center justify-center" style="background-color: #020804;">
-                      <span class="w-2.5 h-2.5 rounded-full" style="background-color: #00FF66;"></span>
-                    </span>
-                    <div class="min-w-0">
-                      <div class="text-xs font-bold text-white truncate">Matrix Mode</div>
-                      <div class="text-[9px] text-gray-400 truncate">Neon green terminal</div>
-                    </div>
-                  </button>
-                
-                  <button onclick="applyTheme('vanilla')" class="p-2.5 rounded-2xl border text-left transition-all tap-scale flex items-center gap-2.5 border-borderSubtle bg-bg/60">
-                    <span class="w-6 h-6 rounded-lg border border-borderSubtle shrink-0 flex items-center justify-center" style="background-color: #FAF6F0;">
-                      <span class="w-2.5 h-2.5 rounded-full" style="background-color: #D97706;"></span>
-                    </span>
-                    <div class="min-w-0">
-                      <div class="text-xs font-bold text-white truncate">Vanilla Cream</div>
-                      <div class="text-[9px] text-gray-400 truncate">Warm minimal light</div>
-                    </div>
-                  </button>
-                
-                  <button onclick="applyTheme('github')" class="p-2.5 rounded-2xl border text-left transition-all tap-scale flex items-center gap-2.5 border-borderSubtle bg-bg/60">
-                    <span class="w-6 h-6 rounded-lg border border-borderSubtle shrink-0 flex items-center justify-center" style="background-color: #0D1117;">
-                      <span class="w-2.5 h-2.5 rounded-full" style="background-color: #238636;"></span>
-                    </span>
-                    <div class="min-w-0">
-                      <div class="text-xs font-bold text-white truncate">GitHub UI</div>
-                      <div class="text-[9px] text-gray-400 truncate">Clean developer dark</div>
-                    </div>
-                  </button>
-                
-            </div>
-          </div>
-
-          <!-- Notifications -->
-          <div class="bg-surface border border-borderSubtle rounded-3xl p-4 space-y-3">
-            <div class="flex items-center justify-between">
-              <div class="flex items-center gap-3">
-                <div class="w-9 h-9 rounded-xl bg-amberAccent/15 text-amberAccent flex items-center justify-center">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="bell" aria-hidden="true" class="lucide lucide-bell w-4 h-4"><path d="M10.268 21a2 2 0 0 0 3.464 0"></path><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"></path></svg>
-                </div>
-                <div>
-                  <div class="text-sm font-bold text-white">Habit Reminders</div>
-                  <div class="text-[11px] text-gray-400">Status: denied</div>
-                </div>
-              </div>
-              <button onclick="requestNotificationPermission()" class="px-3 py-1.5 rounded-xl bg-amberAccent text-bg text-xs font-bold tap-scale">
-                Enable
-              </button>
-            </div>
-            <button onclick="sendTestNotification()" class="w-full py-2.5 rounded-xl bg-bg border border-borderSubtle text-xs font-semibold text-gray-300 tap-scale">
-              Send Test Notification
-            </button>
-          </div>
-
-          <!-- Cloud Backup (JSON Export / Import) -->
-          <div class="bg-surface border border-borderSubtle rounded-3xl p-4 space-y-3">
-            <div class="flex items-center gap-3">
-              <div class="w-9 h-9 rounded-xl bg-skyAccent/15 text-skyAccent flex items-center justify-center">
-                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="cloud" aria-hidden="true" class="lucide lucide-cloud w-4 h-4"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9"></path></svg>
-              </div>
-              <div>
-                <div class="text-sm font-bold text-white">Auto-Backup &amp; Restore</div>
-                <div class="text-[11px] text-gray-400">
-                  Past days are kept permanently &amp; backed up automatically
-                </div>
-              </div>
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-              <button onclick="exportBackup()" class="py-2.5 rounded-xl bg-emeraldAccent text-bg text-xs font-bold tap-scale">Export JSON</button>
-              <label class="py-2.5 rounded-xl bg-bg border border-borderSubtle text-xs font-semibold text-gray-300 text-center cursor-pointer tap-scale">
-                Import JSON
-                <input type="file" accept=".json" onchange="importBackup(event)" class="hidden">
-              </label>
-            </div>
-          </div>
-
-          <!-- Download Standalone HTML App -->
-          <div class="bg-surface border border-borderSubtle rounded-3xl p-4 space-y-3">
-            <div class="flex items-center gap-3">
-              <div class="w-9 h-9 rounded-xl bg-indigoAccent/15 text-indigoAccent flex items-center justify-center">
-                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="download" aria-hidden="true" class="lucide lucide-download w-4 h-4"><path d="M12 15V3"></path><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><path d="m7 10 5 5 5-5"></path></svg>
-              </div>
-              <div>
-                <div class="text-sm font-bold text-white">Download App File</div>
-                <div class="text-[11px] text-gray-400">Save a standalone .html copy to your device</div>
-              </div>
-            </div>
-            <button onclick="downloadAppFile()" class="w-full py-2.5 rounded-xl bg-indigoAccent text-white text-xs font-bold tap-scale shadow-lg shadow-indigo-500/20">
-              Download DUKE-Habit-Tracker.html
-            </button>
-          </div>
-
-          <!-- Reset Demo Data -->
-          <button onclick="requestResetAllData()" class="w-full py-3 rounded-2xl bg-coralAccent/10 border border-coralAccent/25 text-coralAccent text-xs font-bold tap-scale">
-            Clear All Data
-          </button>
-        </div>
-      </main>
+    <main id="main-content" class="flex-1 overflow-y-auto no-scrollbar safe-main-scroll px-4 pt-5"></main>
 
     <!-- Bottom Navigation Bar (5 Tabs: Home, Calendar, Notes, Stats, Settings) -->
-    <nav class="absolute bottom-0 inset-x-0 bg-surface/95 backdrop-blur-xl border-t border-borderSubtle px-4 py-2.5 flex items-center justify-around z-30">
-      <button onclick="switchTab('home')" data-tab="home" class="nav-btn flex flex-col items-center gap-1 tap-scale px-2 py-1 text-gray-500">
-        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="home" aria-hidden="true" class="lucide lucide-home w-5 h-5"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"></path><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+    <nav class="safe-bottom-nav shrink-0 bg-surface/95 backdrop-blur-xl border-t border-borderSubtle px-3 pt-2.5 flex items-center justify-around z-30">
+      <button onclick="switchTab('home')" data-tab="home" class="nav-btn flex flex-col items-center gap-1 text-emeraldAccent tap-scale px-2 py-1">
+        <i data-lucide="home" class="w-5 h-5"></i>
         <span class="text-[10px] font-semibold">Home</span>
       </button>
       <button onclick="switchTab('calendar')" data-tab="calendar" class="nav-btn flex flex-col items-center gap-1 text-gray-500 tap-scale px-2 py-1">
-        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="calendar" aria-hidden="true" class="lucide lucide-calendar w-5 h-5"><path d="M8 2v3"></path><path d="M16 2v3"></path><rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="M3 9h18"></path></svg>
+        <i data-lucide="calendar" class="w-5 h-5"></i>
         <span class="text-[10px] font-semibold">Calendar</span>
       </button>
       <button onclick="switchTab('notes')" data-tab="notes" class="nav-btn flex flex-col items-center gap-1 text-gray-500 tap-scale px-2 py-1">
-        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="notebook-pen" aria-hidden="true" class="lucide lucide-notebook-pen w-5 h-5"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"></path><path d="M2 6h4"></path><path d="M2 10h4"></path><path d="M2 14h4"></path><path d="M2 18h4"></path><path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"></path></svg>
+        <i data-lucide="notebook-pen" class="w-5 h-5"></i>
         <span class="text-[10px] font-semibold">Notes</span>
       </button>
       <button onclick="switchTab('stats')" data-tab="stats" class="nav-btn flex flex-col items-center gap-1 text-gray-500 tap-scale px-2 py-1">
-        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="bar-chart-2" aria-hidden="true" class="lucide lucide-bar-chart-2 w-5 h-5"><path d="M5 21v-6"></path><path d="M12 21V3"></path><path d="M19 21V9"></path></svg>
+        <i data-lucide="bar-chart-2" class="w-5 h-5"></i>
         <span class="text-[10px] font-semibold">Stats</span>
       </button>
-      <button onclick="switchTab('settings')" data-tab="settings" class="nav-btn flex flex-col items-center gap-1 tap-scale px-2 py-1 text-emeraldAccent">
-        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="settings" aria-hidden="true" class="lucide lucide-settings w-5 h-5"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"></path><circle cx="12" cy="12" r="3"></circle></svg>
+      <button onclick="switchTab('settings')" data-tab="settings" class="nav-btn flex flex-col items-center gap-1 text-gray-500 tap-scale px-2 py-1">
+        <i data-lucide="settings" class="w-5 h-5"></i>
         <span class="text-[10px] font-semibold">Settings</span>
       </button>
     </nav>
 
     <!-- Redesigned Professional Add / Edit Habit Modal -->
     <div id="habit-modal" class="hidden absolute inset-0 z-40 bg-black/80 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div class="w-full max-w-[460px] bg-gradient-to-b from-surfaceLight/95 to-surface border-t sm:border border-borderSubtle rounded-t-[32px] sm:rounded-[32px] p-5 max-h-[92dvh] overflow-y-auto no-scrollbar animate-fade-in shadow-2xl">
+      <div class="w-full max-w-[460px] bg-gradient-to-b from-surfaceLight/95 to-surface border-t sm:border border-borderSubtle rounded-t-[32px] sm:rounded-[32px] p-5 max-h-[88svh] overflow-y-auto no-scrollbar animate-fade-in shadow-2xl" style="padding-bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));">
         <!-- Drag Handle (Mobile) -->
         <div class="w-10 h-1 rounded-full bg-borderSubtle mx-auto mb-3 sm:hidden"></div>
 
@@ -1085,11 +198,11 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             </div>
           </div>
           <button onclick="closeHabitModal()" class="w-9 h-9 rounded-2xl bg-bg/90 border border-borderSubtle flex items-center justify-center text-gray-400 hover:text-white tap-scale">
-            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="x" aria-hidden="true" class="lucide lucide-x w-4 h-4"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+            <i data-lucide="x" class="w-4 h-4"></i>
           </button>
         </div>
 
-        <input type="hidden" id="habit-id">
+        <input type="hidden" id="habit-id" />
 
         <div class="space-y-4">
           <!-- Habit Name + Quick Presets -->
@@ -1098,7 +211,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
               <label class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Quest Title</label>
               <span class="text-[10px] font-semibold text-emeraldAccent">+25 XP / day</span>
             </div>
-            <input id="habit-name" type="text" placeholder="e.g., Morning Workout, Deep Work..." class="w-full bg-surface border border-borderSubtle rounded-xl px-3.5 py-2.5 text-sm font-medium text-white placeholder-gray-500 focus:outline-none focus:border-emeraldAccent transition-colors">
+            <input id="habit-name" type="text" placeholder="e.g., Morning Workout, Deep Work..." class="w-full bg-surface border border-borderSubtle rounded-xl px-3.5 py-2.5 text-sm font-medium text-white placeholder-gray-500 focus:outline-none focus:border-emeraldAccent transition-colors" />
             <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
               <button type="button" onclick="applyQuickPreset('Workout', '💪', '#10B981')" class="shrink-0 px-2.5 py-1 rounded-lg bg-surface border border-borderSubtle text-[10px] font-semibold text-gray-300 hover:border-emeraldAccent tap-scale">💪 Workout</button>
               <button type="button" onclick="applyQuickPreset('Read 20 Pages', '📚', '#6366F1')" class="shrink-0 px-2.5 py-1 rounded-lg bg-surface border border-borderSubtle text-[10px] font-semibold text-gray-300 hover:border-indigoAccent tap-scale">📚 Read</button>
@@ -1134,15 +247,15 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
           <div class="bg-bg/70 border border-borderSubtle rounded-2xl p-3.5 flex items-center justify-between">
             <div class="flex items-center gap-3">
               <div class="w-9 h-9 rounded-xl bg-amberAccent/15 text-amberAccent flex items-center justify-center">
-                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="bell-ring" aria-hidden="true" class="lucide lucide-bell-ring w-4 h-4"><path d="M10.268 21a2 2 0 0 0 3.464 0"></path><path d="M22 8c0-2.3-.8-4.3-2-6"></path><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"></path><path d="M4 2C2.8 3.7 2 5.7 2 8"></path></svg>
+                <i data-lucide="bell-ring" class="w-4 h-4"></i>
               </div>
               <div>
                 <div class="text-xs font-bold text-white">Smart Reminder</div>
-                <input id="habit-reminder-time" type="time" value="07:30" class="bg-transparent text-xs font-semibold text-amberAccent focus:outline-none mt-0.5">
+                <input id="habit-reminder-time" type="time" value="07:30" class="bg-transparent text-xs font-semibold text-amberAccent focus:outline-none mt-0.5" />
               </div>
             </div>
             <label class="relative inline-flex items-center cursor-pointer">
-              <input type="checkbox" id="habit-reminder-enabled" class="sr-only peer" checked="">
+              <input type="checkbox" id="habit-reminder-enabled" class="sr-only peer" checked />
               <div class="w-11 h-6 bg-surfaceLight border border-borderSubtle rounded-full peer peer-checked:bg-emeraldAccent after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-5"></div>
             </label>
           </div>
@@ -1151,10 +264,10 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
         <!-- Bottom Action Bar -->
         <div class="mt-5 pt-3 border-t border-borderSubtle/80 flex items-center gap-2.5">
           <button id="delete-habit-btn" onclick="deleteCurrentHabit()" class="hidden px-4 py-3.5 rounded-2xl bg-coralAccent/15 border border-coralAccent/30 text-coralAccent text-xs font-bold tap-scale">
-            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="trash-2" aria-hidden="true" class="lucide lucide-trash-2 w-4 h-4"><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"></path><path d="M3 6h18"></path><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
           </button>
           <button onclick="saveHabit()" class="flex-1 py-3.5 rounded-2xl bg-gradient-to-r from-emeraldAccent to-emerald-400 text-bg text-sm font-extrabold tap-scale shadow-lg shadow-emerald-500/25 flex items-center justify-center gap-2">
-            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="check-circle-2" aria-hidden="true" class="lucide lucide-check-circle-2 w-4 h-4 stroke-[2.5]"><circle cx="12" cy="12" r="10"></circle><path d="m16 9-5.5 5.5L8 12"></path></svg>
+            <i data-lucide="check-circle-2" class="w-4 h-4 stroke-[2.5]"></i>
             <span>Save Quest</span>
           </button>
         </div>
@@ -1170,7 +283,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
             <p id="day-note-date" class="text-[11px] text-gray-400"></p>
           </div>
           <button onclick="closeDayNoteModal()" class="w-7 h-7 rounded-lg bg-bg border border-borderSubtle flex items-center justify-center text-gray-400">
-            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="x" aria-hidden="true" class="lucide lucide-x w-4 h-4"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>
+            <i data-lucide="x" class="w-4 h-4"></i>
           </button>
         </div>
         <textarea id="day-note-input" rows="4" placeholder="Write your thoughts or habit notes here..." class="w-full bg-bg border border-borderSubtle rounded-xl p-3 text-xs text-white focus:outline-none focus:border-emeraldAccent resize-none"></textarea>
@@ -1184,7 +297,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     <div id="confirm-delete-modal" class="hidden absolute inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-5">
       <div class="w-full max-w-[320px] bg-surface border border-borderSubtle rounded-3xl p-5 text-center space-y-4 animate-fade-in shadow-2xl">
         <div class="w-12 h-12 rounded-2xl bg-coralAccent/15 text-coralAccent flex items-center justify-center mx-auto">
-          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-lucide="trash-2" aria-hidden="true" class="lucide lucide-trash-2 w-6 h-6"><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"></path><path d="M3 6h18"></path><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+          <i data-lucide="trash-2" class="w-6 h-6"></i>
         </div>
         <div>
           <h3 class="text-base font-bold text-white">Delete Habit?</h3>
@@ -1201,16 +314,44 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       </div>
     </div>
 
+    <!-- Settings Option Modal (Name, Theme, App Lock, etc.) -->
+    <div id="settings-option-modal" class="hidden absolute inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div class="w-full max-w-[460px] bg-surface border-t sm:border border-borderSubtle rounded-t-[32px] sm:rounded-[32px] p-5 space-y-4 animate-fade-in shadow-2xl" style="padding-bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));">
+        <div class="flex items-center justify-between">
+          <h3 id="settings-modal-title" class="text-base font-extrabold text-white">Setting</h3>
+          <button onclick="closeSettingsModal()" class="w-8 h-8 rounded-xl bg-bg border border-borderSubtle flex items-center justify-center text-gray-400 tap-scale">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+        <div id="settings-modal-body" class="space-y-2.5"></div>
+      </div>
+    </div>
+
+    <!-- App Lock Screen Overlay -->
+    <div id="app-lock-screen" class="hidden absolute inset-0 z-[70] bg-bg flex flex-col items-center justify-center p-6 text-center space-y-5">
+      <div class="w-14 h-14 rounded-3xl bg-emeraldAccent/15 border border-emeraldAccent/35 text-emeraldAccent flex items-center justify-center">
+        <i data-lucide="lock" class="w-7 h-7"></i>
+      </div>
+      <div>
+        <h2 class="text-lg font-extrabold text-white">DUKE Locked</h2>
+        <p class="text-xs text-gray-400 mt-1">Enter your 4-digit PIN to continue</p>
+      </div>
+      <input id="unlock-pin-input" type="password" inputmode="numeric" maxlength="4" placeholder="••••" oninput="checkUnlockPin(this.value)" class="w-40 text-center tracking-[0.5em] text-xl font-extrabold bg-surface border border-borderSubtle rounded-2xl py-3 text-white focus:outline-none focus:border-emeraldAccent" />
+    </div>
+
   </div>
 
   <script>
     // ==========================================
     // CONSTANTS & UTILITIES
+    // ==========================================
     const STORAGE_KEY = 'habit_tick_pwa_v4';
     const BACKUP_KEY = 'duke_auto_backup_v1';
     const THEME_KEY = 'duke_theme_v1';
     const UI_MODE_KEY = 'duke_ui_mode_v1';
     const VIEW_MODE_KEY = 'duke_view_mode_v1';
+    const ACTIVE_TAB_KEY = 'duke_active_tab_v1';
+    const SETTINGS_PREFS_KEY = 'duke_settings_prefs_v1';
     const CUTOFF_DATE = '2026-12-17';
     const THEMES = [
       { id: 'midnight', name: 'Midnight', swatch: '#090B0E', accent: '#10B981', desc: 'Classic sleek dark' },
@@ -1227,6 +368,37 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       { name: 'Indigo', hex: '#6366F1' },
       { name: 'Sky', hex: '#0EA5E9' }
     ];
+
+    function getDefaultPrefs() {
+      return {
+        userName: 'DUKE',
+        weekStartsOn: 'Monday',
+        openAppOn: 'Last Active Tab',
+        celebrations: 'Sound & Toast',
+        appLockPin: '',
+        customerId: 'DK-' + Math.random().toString(36).substring(2, 8).toUpperCase()
+      };
+    }
+
+    function loadPrefs() {
+      try {
+        const raw = localStorage.getItem(SETTINGS_PREFS_KEY);
+        if (raw) {
+          return { ...getDefaultPrefs(), ...JSON.parse(raw) };
+        }
+      } catch (e) {}
+      const fresh = getDefaultPrefs();
+      try { localStorage.setItem(SETTINGS_PREFS_KEY, JSON.stringify(fresh)); } catch (e) {}
+      return fresh;
+    }
+
+    let prefs = loadPrefs();
+
+    function savePrefs() {
+      try {
+        localStorage.setItem(SETTINGS_PREFS_KEY, JSON.stringify(prefs));
+      } catch (e) {}
+    }
 
     function getTodayStr() {
       const d = new Date();
@@ -1295,7 +467,11 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     }
 
     let state = loadState();
-    let currentTab = 'home';
+    const validTabs = ['home', 'calendar', 'notes', 'stats', 'settings'];
+    const savedTab = localStorage.getItem(ACTIVE_TAB_KEY);
+    let currentTab = (prefs.openAppOn && prefs.openAppOn !== 'Last Active Tab' && validTabs.includes(prefs.openAppOn.toLowerCase()))
+      ? prefs.openAppOn.toLowerCase()
+      : (validTabs.includes(savedTab) ? savedTab : 'home');
     let selectedDate = getTodayStr();
     let calendarMonth = new Date();
     let calendarHabitFilter = 'all';
@@ -1354,6 +530,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
 
     function switchTab(tab) {
       currentTab = tab;
+      try { localStorage.setItem(ACTIVE_TAB_KEY, tab); } catch (e) {}
       document.querySelectorAll('.nav-btn').forEach(btn => {
         const isActive = btn.dataset.tab === tab;
         btn.classList.toggle('text-emeraldAccent', isActive);
@@ -1439,7 +616,12 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     function render() {
       const main = document.getElementById('main-content');
       if (!main) return;
-      main.className = 'flex-1 overflow-y-auto no-scrollbar pb-28 px-4 pt-5';
+      main.className = 'flex-1 overflow-y-auto no-scrollbar safe-main-scroll px-4 pt-5';
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const isActive = btn.dataset.tab === currentTab;
+        btn.classList.toggle('text-emeraldAccent', isActive);
+        btn.classList.toggle('text-gray-500', !isActive);
+      });
       if (currentTab === 'home') {
         main.innerHTML = uiMode === 'new' ? renderHome() : renderHomeClassic();
       } else if (currentTab === 'calendar') {
@@ -1595,7 +777,7 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
               </div>
               <div>
                 <div class="flex items-center gap-1.5">
-                  <span class="text-base font-extrabold text-white tracking-tight">DUKE</span>
+                  <span class="text-base font-extrabold text-white tracking-tight">${prefs.userName || 'DUKE'}</span>
                   <span class="px-2 py-0.5 rounded-full bg-emeraldAccent/15 text-emeraldAccent text-[9px] font-extrabold uppercase tracking-wider">${xp.rankTitle}</span>
                 </div>
                 <div class="flex items-center gap-2 mt-1">
@@ -2164,133 +1346,382 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
     // 4. SETTINGS & BACKUP
     // ==========================================
     function renderSettings() {
-      const notifStatus = ('Notification' in window) ? Notification.permission : 'unsupported';
-      const activeTheme = localStorage.getItem(THEME_KEY) || 'midnight';
+      const notifStatus = ('Notification' in window) && Notification.permission === 'granted' ? 'On' : 'Off';
+      const activeThemeObj = THEMES.find(t => t.id === (localStorage.getItem(THEME_KEY) || 'midnight')) || THEMES[0];
+      const uiLabel = uiMode === 'new' ? 'Quest Dashboard' : 'Classic';
+      let backupSubtitle = 'Export or restore JSON backup';
+      try {
+        const b = JSON.parse(localStorage.getItem(BACKUP_KEY) || 'null');
+        if (b && b.lastUpdated) {
+          const dt = new Date(b.lastUpdated);
+          backupSubtitle = `Last saved ${dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+        }
+      } catch (e) {}
+
       return `
-        <div class="space-y-4 animate-fade-in">
-          <h1 class="text-xl font-extrabold text-white">Settings</h1>
-
-          <!-- UI Layout Backup Switcher -->
-          <div class="bg-surface border border-borderSubtle rounded-3xl p-4 space-y-3">
-            <div class="flex items-center gap-3">
-              <div class="w-9 h-9 rounded-xl bg-indigoAccent/15 text-indigoAccent flex items-center justify-center">
-                <i data-lucide="layout-template" class="w-4 h-4"></i>
-              </div>
-              <div>
-                <div class="text-sm font-bold text-white">Dashboard UI Design</div>
-                <div class="text-[11px] text-gray-400">Classic UI is backed up — switch anytime</div>
-              </div>
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-              <button onclick="setUiMode('new')" class="py-2.5 rounded-2xl border text-xs font-bold tap-scale ${uiMode === 'new' ? 'border-[#7C8BFF] bg-[#7C8BFF]/15 text-[#7C8BFF]' : 'border-borderSubtle bg-bg/60 text-gray-400'}">New Dashboard</button>
-              <button onclick="setUiMode('classic')" class="py-2.5 rounded-2xl border text-xs font-bold tap-scale ${uiMode === 'classic' ? 'border-emeraldAccent bg-emeraldAccent/15 text-emeraldAccent' : 'border-borderSubtle bg-bg/60 text-gray-400'}">Classic Backup UI</button>
-            </div>
+        <div class="space-y-5 animate-fade-in">
+          <!-- Header -->
+          <div class="flex items-center gap-3 pt-1">
+            <button onclick="switchTab('home')" class="w-9 h-9 rounded-2xl bg-surface border border-borderSubtle flex items-center justify-center text-white tap-scale">
+              <i data-lucide="arrow-left" class="w-4 h-4"></i>
+            </button>
+            <h1 class="text-xl font-extrabold text-white tracking-tight">Settings</h1>
           </div>
 
-          <!-- Theme Selector -->
-          <div class="bg-surface border border-borderSubtle rounded-3xl p-4 space-y-3">
-            <div class="flex items-center gap-3">
-              <div class="w-9 h-9 rounded-xl bg-emeraldAccent/15 text-emeraldAccent flex items-center justify-center">
-                <i data-lucide="palette" class="w-4 h-4"></i>
-              </div>
-              <div>
-                <div class="text-sm font-bold text-white">App Theme</div>
-                <div class="text-[11px] text-gray-400">Personalize DUKE's look and feel</div>
-              </div>
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-              ${THEMES.map(t => {
-                const isSelected = activeTheme === t.id;
-                return `
-                  <button onclick="applyTheme('${t.id}')" class="p-2.5 rounded-2xl border text-left transition-all tap-scale flex items-center gap-2.5 ${isSelected ? 'border-emeraldAccent bg-emeraldAccent/10' : 'border-borderSubtle bg-bg/60'}">
-                    <span class="w-6 h-6 rounded-lg border border-borderSubtle shrink-0 flex items-center justify-center" style="background-color: ${t.swatch};">
-                      <span class="w-2.5 h-2.5 rounded-full" style="background-color: ${t.accent};"></span>
-                    </span>
-                    <div class="min-w-0">
-                      <div class="text-xs font-bold text-white truncate">${t.name}</div>
-                      <div class="text-[9px] text-gray-400 truncate">${t.desc}</div>
-                    </div>
-                  </button>
-                `;
-              }).join('')}
-            </div>
-          </div>
+          <!-- APP SECTION -->
+          <div class="space-y-2">
+            <div class="text-[11px] font-extrabold uppercase tracking-wider text-gray-400 px-1">APP</div>
+            <div class="bg-surface border border-borderSubtle rounded-3xl divide-y divide-borderSubtle/70 overflow-hidden">
+              <!-- Name -->
+              <button onclick="openSettingsOption('name')" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-surfaceLight/50 transition-colors tap-scale">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="w-9 h-9 rounded-xl bg-emeraldAccent/15 text-emeraldAccent flex items-center justify-center shrink-0">
+                    <i data-lucide="user" class="w-4 h-4"></i>
+                  </div>
+                  <span class="text-sm font-semibold text-white">Name</span>
+                </div>
+                <div class="flex items-center gap-1.5 text-xs text-gray-400 shrink-0">
+                  <span class="font-medium">${prefs.userName || 'DUKE'}</span>
+                  <i data-lucide="chevron-right" class="w-4 h-4 text-gray-500"></i>
+                </div>
+              </button>
 
-          <!-- Notifications -->
-          <div class="bg-surface border border-borderSubtle rounded-3xl p-4 space-y-3">
-            <div class="flex items-center justify-between">
-              <div class="flex items-center gap-3">
-                <div class="w-9 h-9 rounded-xl bg-amberAccent/15 text-amberAccent flex items-center justify-center">
-                  <i data-lucide="bell" class="w-4 h-4"></i>
+              <!-- Theme -->
+              <button onclick="openSettingsOption('theme')" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-surfaceLight/50 transition-colors tap-scale">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="w-9 h-9 rounded-xl bg-emeraldAccent/15 text-emeraldAccent flex items-center justify-center shrink-0">
+                    <i data-lucide="palette" class="w-4 h-4"></i>
+                  </div>
+                  <span class="text-sm font-semibold text-white">Theme</span>
                 </div>
-                <div>
-                  <div class="text-sm font-bold text-white">Habit Reminders</div>
-                  <div class="text-[11px] text-gray-400">Status: ${notifStatus}</div>
+                <div class="flex items-center gap-1.5 text-xs text-gray-400 shrink-0">
+                  <span>${activeThemeObj.name}</span>
+                  <i data-lucide="chevron-right" class="w-4 h-4 text-gray-500"></i>
                 </div>
-              </div>
-              <button onclick="requestNotificationPermission()" class="px-3 py-1.5 rounded-xl bg-amberAccent text-bg text-xs font-bold tap-scale">
-                Enable
+              </button>
+
+              <!-- Dashboard Style -->
+              <button onclick="openSettingsOption('layout')" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-surfaceLight/50 transition-colors tap-scale">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="w-9 h-9 rounded-xl bg-emeraldAccent/15 text-emeraldAccent flex items-center justify-center shrink-0">
+                    <i data-lucide="layout-template" class="w-4 h-4"></i>
+                  </div>
+                  <span class="text-sm font-semibold text-white">Dashboard Style</span>
+                </div>
+                <div class="flex items-center gap-1.5 text-xs text-gray-400 shrink-0">
+                  <span>${uiLabel}</span>
+                  <i data-lucide="chevron-right" class="w-4 h-4 text-gray-500"></i>
+                </div>
+              </button>
+
+              <!-- Week starts on -->
+              <button onclick="openSettingsOption('week')" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-surfaceLight/50 transition-colors tap-scale">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="w-9 h-9 rounded-xl bg-emeraldAccent/15 text-emeraldAccent flex items-center justify-center shrink-0">
+                    <i data-lucide="calendar-days" class="w-4 h-4"></i>
+                  </div>
+                  <span class="text-sm font-semibold text-white">Week starts on</span>
+                </div>
+                <div class="flex items-center gap-1.5 text-xs text-gray-400 shrink-0">
+                  <span>${prefs.weekStartsOn}</span>
+                  <i data-lucide="chevron-right" class="w-4 h-4 text-gray-500"></i>
+                </div>
+              </button>
+
+              <!-- Open app on -->
+              <button onclick="openSettingsOption('openOn')" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-surfaceLight/50 transition-colors tap-scale">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="w-9 h-9 rounded-xl bg-emeraldAccent/15 text-emeraldAccent flex items-center justify-center shrink-0">
+                    <i data-lucide="home" class="w-4 h-4"></i>
+                  </div>
+                  <span class="text-sm font-semibold text-white">Open app on</span>
+                </div>
+                <div class="flex items-center gap-1.5 text-xs text-gray-400 shrink-0">
+                  <span>${prefs.openAppOn}</span>
+                  <i data-lucide="chevron-right" class="w-4 h-4 text-gray-500"></i>
+                </div>
+              </button>
+
+              <!-- Reminders -->
+              <button onclick="openSettingsOption('reminders')" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-surfaceLight/50 transition-colors tap-scale">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="w-9 h-9 rounded-xl bg-emeraldAccent/15 text-emeraldAccent flex items-center justify-center shrink-0">
+                    <i data-lucide="bell" class="w-4 h-4"></i>
+                  </div>
+                  <span class="text-sm font-semibold text-white">Reminders</span>
+                </div>
+                <div class="flex items-center gap-1.5 text-xs text-gray-400 shrink-0">
+                  <span>${notifStatus}</span>
+                  <i data-lucide="chevron-right" class="w-4 h-4 text-gray-500"></i>
+                </div>
+              </button>
+
+              <!-- Celebrations -->
+              <button onclick="openSettingsOption('celebrations')" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-surfaceLight/50 transition-colors tap-scale">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="w-9 h-9 rounded-xl bg-emeraldAccent/15 text-emeraldAccent flex items-center justify-center shrink-0">
+                    <i data-lucide="party-popper" class="w-4 h-4"></i>
+                  </div>
+                  <span class="text-sm font-semibold text-white">Celebrations</span>
+                </div>
+                <div class="flex items-center gap-1.5 text-xs text-gray-400 shrink-0">
+                  <span>${prefs.celebrations}</span>
+                  <i data-lucide="chevron-right" class="w-4 h-4 text-gray-500"></i>
+                </div>
               </button>
             </div>
-            <button onclick="sendTestNotification()" class="w-full py-2.5 rounded-xl bg-bg border border-borderSubtle text-xs font-semibold text-gray-300 tap-scale">
-              Send Test Notification
-            </button>
           </div>
 
-          <!-- Cloud Backup (JSON Export / Import) -->
-          <div class="bg-surface border border-borderSubtle rounded-3xl p-4 space-y-3">
-            <div class="flex items-center gap-3">
-              <div class="w-9 h-9 rounded-xl bg-skyAccent/15 text-skyAccent flex items-center justify-center">
-                <i data-lucide="cloud" class="w-4 h-4"></i>
-              </div>
-              <div>
-                <div class="text-sm font-bold text-white">Auto-Backup & Restore</div>
-                <div class="text-[11px] text-gray-400">
-                  ${(() => {
-                    try {
-                      const b = JSON.parse(localStorage.getItem(BACKUP_KEY) || 'null');
-                      if (b && b.lastUpdated) {
-                        const dt = new Date(b.lastUpdated);
-                        const days = Object.keys(b.dailySnapshots || {}).length;
-                        return `Saved ${dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} • ${days} day snapshot(s) backed up`;
-                      }
-                    } catch (e) {}
-                    return 'Past days are kept permanently & backed up automatically';
-                  })()}
+          <!-- DATA & BACKUP SECTION -->
+          <div class="space-y-2">
+            <div class="text-[11px] font-extrabold uppercase tracking-wider text-gray-400 px-1">DATA & BACKUP</div>
+            <div class="bg-surface border border-borderSubtle rounded-3xl divide-y divide-borderSubtle/70 overflow-hidden">
+              <button onclick="exportBackup()" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-surfaceLight/50 transition-colors tap-scale">
+                <div class="flex items-center gap-3 min-w-0 text-left">
+                  <div class="w-9 h-9 rounded-xl bg-emeraldAccent/15 text-emeraldAccent flex items-center justify-center shrink-0">
+                    <i data-lucide="upload" class="w-4 h-4"></i>
+                  </div>
+                  <div>
+                    <div class="text-sm font-semibold text-white">Export Backup</div>
+                    <div class="text-[11px] text-gray-400">${backupSubtitle}</div>
+                  </div>
                 </div>
-              </div>
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-              <button onclick="exportBackup()" class="py-2.5 rounded-xl bg-emeraldAccent text-bg text-xs font-bold tap-scale">Export JSON</button>
-              <label class="py-2.5 rounded-xl bg-bg border border-borderSubtle text-xs font-semibold text-gray-300 text-center cursor-pointer tap-scale">
-                Import JSON
+                <i data-lucide="chevron-right" class="w-4 h-4 text-gray-500 shrink-0"></i>
+              </button>
+
+              <label class="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-surfaceLight/50 transition-colors cursor-pointer tap-scale">
+                <div class="flex items-center gap-3 min-w-0 text-left">
+                  <div class="w-9 h-9 rounded-xl bg-emeraldAccent/15 text-emeraldAccent flex items-center justify-center shrink-0">
+                    <i data-lucide="folder-down" class="w-4 h-4"></i>
+                  </div>
+                  <div>
+                    <div class="text-sm font-semibold text-white">Import Backup</div>
+                    <div class="text-[11px] text-gray-400">Restore habits & notes from JSON</div>
+                  </div>
+                </div>
+                <i data-lucide="chevron-right" class="w-4 h-4 text-gray-500 shrink-0"></i>
                 <input type="file" accept=".json" onchange="importBackup(event)" class="hidden" />
               </label>
+
+              <button onclick="downloadAppFile()" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-surfaceLight/50 transition-colors tap-scale">
+                <div class="flex items-center gap-3 min-w-0 text-left">
+                  <div class="w-9 h-9 rounded-xl bg-emeraldAccent/15 text-emeraldAccent flex items-center justify-center shrink-0">
+                    <i data-lucide="download" class="w-4 h-4"></i>
+                  </div>
+                  <div>
+                    <div class="text-sm font-semibold text-white">Download App File</div>
+                    <div class="text-[11px] text-gray-400">Save standalone HTML copy</div>
+                  </div>
+                </div>
+                <i data-lucide="chevron-right" class="w-4 h-4 text-gray-500 shrink-0"></i>
+              </button>
             </div>
           </div>
 
-          <!-- Download Standalone HTML App -->
-          <div class="bg-surface border border-borderSubtle rounded-3xl p-4 space-y-3">
-            <div class="flex items-center gap-3">
-              <div class="w-9 h-9 rounded-xl bg-indigoAccent/15 text-indigoAccent flex items-center justify-center">
-                <i data-lucide="download" class="w-4 h-4"></i>
-              </div>
-              <div>
-                <div class="text-sm font-bold text-white">Download App File</div>
-                <div class="text-[11px] text-gray-400">Save a standalone .html copy to your device</div>
+          <!-- ACCOUNT & PRIVACY SECTION -->
+          <div class="space-y-2">
+            <div class="text-[11px] font-extrabold uppercase tracking-wider text-gray-400 px-1">ACCOUNT & PRIVACY</div>
+            <div class="bg-surface border border-borderSubtle rounded-3xl divide-y divide-borderSubtle/70 overflow-hidden">
+              <!-- App Lock -->
+              <button onclick="openSettingsOption('appLock')" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-surfaceLight/50 transition-colors tap-scale">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="w-9 h-9 rounded-xl bg-emeraldAccent/15 text-emeraldAccent flex items-center justify-center shrink-0">
+                    <i data-lucide="lock" class="w-4 h-4"></i>
+                  </div>
+                  <span class="text-sm font-semibold text-white">App Lock</span>
+                </div>
+                <div class="flex items-center gap-1.5 text-xs text-gray-400 shrink-0">
+                  <span>${prefs.appLockPin ? 'On' : 'Off'}</span>
+                  <i data-lucide="chevron-right" class="w-4 h-4 text-gray-500"></i>
+                </div>
+              </button>
+
+              <!-- Customer ID -->
+              <button onclick="copyCustomerId()" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-surfaceLight/50 transition-colors tap-scale">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="w-9 h-9 rounded-xl bg-emeraldAccent/15 text-emeraldAccent flex items-center justify-center shrink-0">
+                    <i data-lucide="fingerprint" class="w-4 h-4"></i>
+                  </div>
+                  <div class="text-left">
+                    <div class="text-sm font-semibold text-white">Customer ID</div>
+                    <div class="text-[11px] text-gray-400 font-mono">${prefs.customerId}</div>
+                  </div>
+                </div>
+                <i data-lucide="copy" class="w-4 h-4 text-emeraldAccent shrink-0"></i>
+              </button>
+
+              <!-- Clear All Data -->
+              <button onclick="requestResetAllData()" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-surfaceLight/50 transition-colors tap-scale">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="w-9 h-9 rounded-xl bg-coralAccent/15 text-coralAccent flex items-center justify-center shrink-0">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                  </div>
+                  <span class="text-sm font-semibold text-coralAccent">Reset All Data</span>
+                </div>
+                <i data-lucide="chevron-right" class="w-4 h-4 text-gray-500 shrink-0"></i>
+              </button>
+
+              <!-- Version -->
+              <div class="w-full px-4 py-3.5 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="w-9 h-9 rounded-xl bg-emeraldAccent/15 text-emeraldAccent flex items-center justify-center shrink-0">
+                    <i data-lucide="info" class="w-4 h-4"></i>
+                  </div>
+                  <span class="text-sm font-semibold text-white">Version</span>
+                </div>
+                <span class="text-xs text-gray-400">2.0.0 (Android PWA)</span>
               </div>
             </div>
-            <button onclick="downloadAppFile()" class="w-full py-2.5 rounded-xl bg-indigoAccent text-white text-xs font-bold tap-scale shadow-lg shadow-indigo-500/20">
-              Download DUKE-Habit-Tracker.html
-            </button>
           </div>
-
-          <!-- Reset Demo Data -->
-          <button onclick="requestResetAllData()" class="w-full py-3 rounded-2xl bg-coralAccent/10 border border-coralAccent/25 text-coralAccent text-xs font-bold tap-scale">
-            Clear All Data
-          </button>
         </div>
       `;
+    }
+
+    function openSettingsOption(type) {
+      const modal = document.getElementById('settings-option-modal');
+      const title = document.getElementById('settings-modal-title');
+      const body = document.getElementById('settings-modal-body');
+
+      if (type === 'name') {
+        title.textContent = 'Display Name';
+        body.innerHTML = `
+          <p class="text-xs text-gray-400">This name appears at the top of your dashboard.</p>
+          <input id="pref-name-input" type="text" maxlength="20" value="${prefs.userName || 'DUKE'}" placeholder="Enter your name..." class="w-full bg-bg border border-borderSubtle rounded-2xl px-4 py-3 text-sm font-semibold text-white focus:outline-none focus:border-emeraldAccent" />
+          <button onclick="saveUserNamePref()" class="w-full py-3 rounded-2xl bg-emeraldAccent text-bg text-xs font-extrabold tap-scale">Save Name</button>
+        `;
+      } else if (type === 'theme') {
+        title.textContent = 'Choose Theme';
+        const activeTheme = localStorage.getItem(THEME_KEY) || 'midnight';
+        body.innerHTML = THEMES.map(t => `
+          <button onclick="applyTheme('${t.id}'); closeSettingsModal();" class="w-full p-3 rounded-2xl border flex items-center justify-between tap-scale ${activeTheme === t.id ? 'border-emeraldAccent bg-emeraldAccent/10' : 'border-borderSubtle bg-bg'}">
+            <div class="flex items-center gap-3">
+              <span class="w-7 h-7 rounded-xl border border-borderSubtle flex items-center justify-center" style="background-color: ${t.swatch};">
+                <span class="w-3 h-3 rounded-full" style="background-color: ${t.accent};"></span>
+              </span>
+              <div class="text-left">
+                <div class="text-xs font-bold text-white">${t.name}</div>
+                <div class="text-[10px] text-gray-400">${t.desc}</div>
+              </div>
+            </div>
+            ${activeTheme === t.id ? '<i data-lucide="check" class="w-4 h-4 text-emeraldAccent"></i>' : ''}
+          </button>
+        `).join('');
+      } else if (type === 'layout') {
+        title.textContent = 'Dashboard Style';
+        body.innerHTML = `
+          <button onclick="setUiMode('new'); closeSettingsModal();" class="w-full p-3.5 rounded-2xl border flex items-center justify-between tap-scale ${uiMode === 'new' ? 'border-emeraldAccent bg-emeraldAccent/10' : 'border-borderSubtle bg-bg'}">
+            <div class="text-left">
+              <div class="text-xs font-bold text-white">Quest Dashboard</div>
+              <div class="text-[10px] text-gray-400">XP progress, 7-day ribbon & radial reactor</div>
+            </div>
+            ${uiMode === 'new' ? '<i data-lucide="check" class="w-4 h-4 text-emeraldAccent"></i>' : ''}
+          </button>
+          <button onclick="setUiMode('classic'); closeSettingsModal();" class="w-full p-3.5 rounded-2xl border flex items-center justify-between tap-scale ${uiMode === 'classic' ? 'border-emeraldAccent bg-emeraldAccent/10' : 'border-borderSubtle bg-bg'}">
+            <div class="text-left">
+              <div class="text-xs font-bold text-white">Classic Minimal</div>
+              <div class="text-[10px] text-gray-400">Simple checklist view</div>
+            </div>
+            ${uiMode === 'classic' ? '<i data-lucide="check" class="w-4 h-4 text-emeraldAccent"></i>' : ''}
+          </button>
+        `;
+      } else if (type === 'week') {
+        title.textContent = 'Week Starts On';
+        body.innerHTML = ['Monday', 'Sunday'].map(day => `
+          <button onclick="prefs.weekStartsOn='${day}'; savePrefs(); closeSettingsModal(); render(); showToast('Week starts on ${day}');" class="w-full p-3.5 rounded-2xl border flex items-center justify-between tap-scale ${prefs.weekStartsOn === day ? 'border-emeraldAccent bg-emeraldAccent/10' : 'border-borderSubtle bg-bg'}">
+            <span class="text-xs font-bold text-white">${day}</span>
+            ${prefs.weekStartsOn === day ? '<i data-lucide="check" class="w-4 h-4 text-emeraldAccent"></i>' : ''}
+          </button>
+        `).join('');
+      } else if (type === 'openOn') {
+        title.textContent = 'Open App On';
+        const options = [
+          { label: 'Last Active Tab', desc: 'Stay on current tab when refreshing' },
+          { label: 'Home', desc: 'Always start on Home' },
+          { label: 'Calendar', desc: 'Always start on Calendar' },
+          { label: 'Notes', desc: 'Always start on Notes' },
+          { label: 'Stats', desc: 'Always start on Stats' }
+        ];
+        body.innerHTML = options.map(opt => `
+          <button onclick="prefs.openAppOn='${opt.label}'; savePrefs(); closeSettingsModal(); render(); showToast('Startup tab: ${opt.label}');" class="w-full p-3 rounded-2xl border flex items-center justify-between tap-scale ${prefs.openAppOn === opt.label ? 'border-emeraldAccent bg-emeraldAccent/10' : 'border-borderSubtle bg-bg'}">
+            <div class="text-left">
+              <div class="text-xs font-bold text-white">${opt.label}</div>
+              <div class="text-[10px] text-gray-400">${opt.desc}</div>
+            </div>
+            ${prefs.openAppOn === opt.label ? '<i data-lucide="check" class="w-4 h-4 text-emeraldAccent"></i>' : ''}
+          </button>
+        `).join('');
+      } else if (type === 'reminders') {
+        title.textContent = 'Habit Reminders';
+        body.innerHTML = `
+          <p class="text-xs text-gray-400">Receive push notifications at your scheduled habit times.</p>
+          <button onclick="requestNotificationPermission(); closeSettingsModal();" class="w-full py-3 rounded-2xl bg-emeraldAccent text-bg text-xs font-extrabold tap-scale">Enable Notifications</button>
+          <button onclick="sendTestNotification(); closeSettingsModal();" class="w-full py-3 rounded-2xl bg-bg border border-borderSubtle text-xs font-semibold text-gray-300 tap-scale">Send Test Notification</button>
+        `;
+      } else if (type === 'celebrations') {
+        title.textContent = 'Celebrations';
+        body.innerHTML = ['Sound & Toast', 'Toast Only', 'Off'].map(opt => `
+          <button onclick="prefs.celebrations='${opt}'; savePrefs(); closeSettingsModal(); render(); showToast('Celebrations: ${opt}');" class="w-full p-3.5 rounded-2xl border flex items-center justify-between tap-scale ${prefs.celebrations === opt ? 'border-emeraldAccent bg-emeraldAccent/10' : 'border-borderSubtle bg-bg'}">
+            <span class="text-xs font-bold text-white">${opt}</span>
+            ${prefs.celebrations === opt ? '<i data-lucide="check" class="w-4 h-4 text-emeraldAccent"></i>' : ''}
+          </button>
+        `).join('');
+      } else if (type === 'appLock') {
+        title.textContent = 'App Lock (4-Digit PIN)';
+        body.innerHTML = `
+          <p class="text-xs text-gray-400">${prefs.appLockPin ? 'Enter a new 4-digit PIN or disable App Lock.' : 'Set a 4-digit PIN to protect your habits and notes.'}</p>
+          <input id="pref-pin-input" type="password" inputmode="numeric" maxlength="4" placeholder="Enter 4-digit PIN" class="w-full text-center tracking-[0.4em] bg-bg border border-borderSubtle rounded-2xl px-4 py-3 text-base font-bold text-white focus:outline-none focus:border-emeraldAccent" />
+          <div class="grid grid-cols-2 gap-2">
+            ${prefs.appLockPin ? `<button onclick="prefs.appLockPin=''; savePrefs(); closeSettingsModal(); render(); showToast('App Lock disabled');" class="py-3 rounded-2xl bg-coralAccent/15 text-coralAccent text-xs font-bold tap-scale">Turn Off</button>` : `<button onclick="closeSettingsModal()" class="py-3 rounded-2xl bg-bg border border-borderSubtle text-xs font-semibold text-gray-300 tap-scale">Cancel</button>`}
+            <button onclick="saveAppLockPin()" class="py-3 rounded-2xl bg-emeraldAccent text-bg text-xs font-extrabold tap-scale">Set PIN</button>
+          </div>
+        `;
+      }
+
+      modal.classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeSettingsModal() {
+      document.getElementById('settings-option-modal').classList.add('hidden');
+    }
+
+    function saveUserNamePref() {
+      const val = document.getElementById('pref-name-input').value.trim();
+      prefs.userName = val || 'DUKE';
+      savePrefs();
+      closeSettingsModal();
+      render();
+      showToast(`Name updated to ${prefs.userName}`);
+    }
+
+    function saveAppLockPin() {
+      const pin = document.getElementById('pref-pin-input').value.trim();
+      if (!/^\d{4}$/.test(pin)) {
+        showToast('Please enter a 4-digit number', 'amber');
+        return;
+      }
+      prefs.appLockPin = pin;
+      savePrefs();
+      closeSettingsModal();
+      render();
+      showToast('App Lock PIN enabled');
+    }
+
+    function copyCustomerId() {
+      const temp = document.createElement('textarea');
+      temp.value = prefs.customerId;
+      document.body.appendChild(temp);
+      temp.select();
+      document.execCommand('copy');
+      document.body.removeChild(temp);
+      showToast(`Copied ID: ${prefs.customerId}`);
+    }
+
+    function checkUnlockPin(val) {
+      if (val === prefs.appLockPin) {
+        document.getElementById('app-lock-screen').classList.add('hidden');
+        document.getElementById('unlock-pin-input').value = '';
+      }
     }
 
     function requestNotificationPermission() {
@@ -2402,9 +1833,6 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       showToast('Habit deleted', 'coral');
     }
 
-    // ==========================================
-    // HABIT MODAL (ADD / EDIT / DELETE)
-    // ==========================================
     function openHabitModal(habitId = null) {
       const modal = document.getElementById('habit-modal');
       const titleEl = document.getElementById('habit-modal-title');
@@ -2621,8 +2049,11 @@ url:e,reason:"blocked_domain_not_allowlisted"},b.parentOrigin);throw new DOMExce
       const t = THEMES.find(x => x.id === savedTheme);
       const metaTheme = document.querySelector('meta[name="theme-color"]');
       if (metaTheme && t) metaTheme.setAttribute('content', t.swatch);
+      if (prefs.appLockPin) {
+        document.getElementById('app-lock-screen').classList.remove('hidden');
+      }
       render();
     });
   </script>
-
-</body></html>
+</body>
+</html>

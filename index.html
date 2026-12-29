@@ -225,9 +225,9 @@
             <div>
               <div class="flex items-center justify-between mb-2">
                 <label class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Choose Icon</label>
-                <span class="text-[10px] text-gray-500">35 icons • Scroll for more</span>
+                <span class="text-[10px] text-gray-500">Minimal set</span>
               </div>
-              <div id="emoji-picker" class="grid grid-cols-5 gap-2 max-h-36 overflow-y-auto no-scrollbar pr-0.5"></div>
+              <div id="emoji-picker" class="grid grid-cols-5 gap-2"></div>
             </div>
 
             <div class="pt-2 border-t border-borderSubtle/60 flex items-center justify-between">
@@ -362,13 +362,9 @@
       { id: 'github', name: 'GitHub UI', swatch: '#0D1117', accent: '#238636', desc: 'Clean developer dark' }
     ];
     const EMOJIS = [
-      '💪', '🔥', '⚡', '🎯', '🚀',
-      '🧘', '🧠', '📚', '💻', '✍️',
-      '💧', '🥗', '🍎', '💊', '😴',
-      '🏃', '🚴', '🏋️', '🏊', '🚶',
-      '☀️', '🌙', '⏰', '📅', '✅',
-      '💰', '📈', '🎨', '🎸', '📷',
-      '🧹', '🌱', '❤️', '🙏', '🏆'
+      '⚡', '🔥', '🎯', '💪', '🧠',
+      '📚', '💻', '💧', '🧘', '🏃',
+      '☀️', '🌙', '✍️', '💰', '🌱'
     ];
     const DAY_LABELS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
     const ACCENT_COLORS = [
@@ -586,6 +582,10 @@
     }
 
     function toggleHabitLog(habitId, dateStr = selectedDate) {
+      if (dateStr < getTodayStr()) {
+        showToast('Previous dates are locked and cannot be edited', 'amber');
+        return;
+      }
       const h = state.habits.find(x => x.id === habitId);
       if (!h) return;
       if (!h.logs) h.logs = {};
@@ -742,7 +742,7 @@
           const streakPct = Math.min(100, Math.round((s.currentStreak / 14) * 100));
           const hasNote = !!(h.note && h.note.trim());
           return `
-            <div onclick="openHabitModal('${h.id}')" class="group relative overflow-hidden rounded-3xl border transition-all duration-200 cursor-pointer tap-scale ${
+            <div onclick="${isPastDate ? "showToast('Previous dates are read-only', 'amber')" : `openHabitModal('${h.id}')`}" class="group relative overflow-hidden rounded-3xl border transition-all duration-200 ${isPastDate ? 'cursor-default opacity-90' : 'cursor-pointer tap-scale'} ${
               done
                 ? 'bg-surface/80 border-emeraldAccent/45'
                 : 'bg-surface border-borderSubtle hover:border-gray-600'
@@ -768,15 +768,19 @@
                   <button onclick="event.stopPropagation(); openHabitNoteModal('${h.id}')" title="Quest Note" class="w-8 h-8 rounded-xl border border-borderSubtle bg-bg flex items-center justify-center tap-scale ${hasNote ? 'text-amberAccent border-amberAccent/50' : 'text-gray-500'}">
                     <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
                   </button>
-                  <button onclick="event.stopPropagation(); requestDeleteHabit('${h.id}')" title="Delete Quest" class="w-8 h-8 rounded-xl border border-borderSubtle bg-bg flex items-center justify-center text-gray-500 hover:text-coralAccent hover:border-coralAccent/40 tap-scale">
-                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                  </button>
-                  <button onclick="event.stopPropagation(); toggleHabitLog('${h.id}')" class="w-10 h-10 rounded-2xl border-2 flex items-center justify-center transition-all tap-scale ${
-                    done
-                      ? 'border-emeraldAccent bg-emeraldAccent text-bg shadow-lg shadow-emerald-500/30 pop-check'
-                      : 'border-borderSubtle bg-bg text-gray-500 hover:border-emeraldAccent/60'
+                  ${!isPastDate ? `
+                    <button onclick="event.stopPropagation(); requestDeleteHabit('${h.id}')" title="Delete Quest" class="w-8 h-8 rounded-xl border border-borderSubtle bg-bg flex items-center justify-center text-gray-500 hover:text-coralAccent hover:border-coralAccent/40 tap-scale">
+                      <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                    </button>
+                  ` : ''}
+                  <button onclick="event.stopPropagation(); toggleHabitLog('${h.id}')" ${isPastDate ? 'aria-disabled="true" title="Locked past date"' : ''} class="w-10 h-10 rounded-2xl border-2 flex items-center justify-center transition-all ${
+                    isPastDate
+                      ? (done ? 'border-emeraldAccent/50 bg-emeraldAccent/40 text-bg cursor-not-allowed' : 'border-borderSubtle/60 bg-bg/60 text-gray-600 cursor-not-allowed')
+                      : (done
+                        ? 'border-emeraldAccent bg-emeraldAccent text-bg shadow-lg shadow-emerald-500/30 pop-check tap-scale'
+                        : 'border-borderSubtle bg-bg text-gray-500 hover:border-emeraldAccent/60 tap-scale')
                   }">
-                    <i data-lucide="check" class="w-5 h-5 stroke-[3]"></i>
+                    <i data-lucide="${isPastDate && !done ? 'lock' : 'check'}" class="w-4 h-4 stroke-[3]"></i>
                   </button>
                 </div>
               </div>

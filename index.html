@@ -10,31 +10,33 @@
   <meta name="apple-mobile-web-app-title" content="DUKE" />
   <title>DUKE — Dark Habit Tracker</title>
   <script>
-    // Dynamically attach a PWA Web App Manifest for Android "Install App / Add to Home Screen"
-    const manifest = {
-      name: 'DUKE Habit Tracker',
-      short_name: 'DUKE',
-      description: 'Dark-mode habit tracker with heatmaps, calendar, and daily stats.',
-      start_url: '.',
-      display: 'standalone',
-      background_color: '#090B0E',
-      theme_color: '#090B0E',
-      orientation: 'portrait',
-      icons: [
-        {
-          src: 'data:image/svg+xml;base64,' + btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="44" fill="#090B0E"/><rect x="14" y="14" width="164" height="164" rx="34" fill="#12151B" stroke="#10B981" stroke-width="6"/><text x="96" y="114" font-family="Inter, sans-serif" font-size="76" font-weight="800" fill="#10B981" text-anchor="middle">D</text></svg>'),
-          sizes: '192x192',
-          type: 'image/svg+xml',
-          purpose: 'any maskable'
-        }
-      ]
-    };
-    const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
-    const manifestUrl = URL.createObjectURL(manifestBlob);
-    const link = document.createElement('link');
-    link.rel = 'manifest';
-    link.href = manifestUrl;
-    document.head.appendChild(link);
+    // Safe PWA Manifest attachment
+    try {
+      const manifest = {
+        name: 'DUKE Habit Tracker',
+        short_name: 'DUKE',
+        description: 'Dark-mode habit tracker with heatmaps, calendar, and daily stats.',
+        start_url: '.',
+        display: 'standalone',
+        background_color: '#090B0E',
+        theme_color: '#090B0E',
+        orientation: 'portrait',
+        icons: [
+          {
+            src: 'data:image/svg+xml;base64,' + btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192"><rect width="192" height="192" rx="44" fill="#090B0E"/><rect x="14" y="14" width="164" height="164" rx="34" fill="#12151B" stroke="#10B981" stroke-width="6"/><text x="96" y="114" font-family="Inter, sans-serif" font-size="76" font-weight="800" fill="#10B981" text-anchor="middle">D</text></svg>'),
+            sizes: '192x192',
+            type: 'image/svg+xml',
+            purpose: 'any maskable'
+          }
+        ]
+      };
+      const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+      const manifestUrl = URL.createObjectURL(manifestBlob);
+      const link = document.createElement('link');
+      link.rel = 'manifest';
+      link.href = manifestUrl;
+      document.head.appendChild(link);
+    } catch (e) {}
   </script>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest" crossorigin="anonymous"></script>
@@ -42,25 +44,27 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: { sans: ['Inter', 'sans-serif'] },
-          colors: {
-            bg: 'var(--color-bg)',
-            surface: 'var(--color-surface)',
-            surfaceLight: 'var(--color-surface-light)',
-            borderSubtle: 'var(--color-border)',
-            emeraldAccent: 'var(--color-accent)',
-            coralAccent: '#F43F5E',
-            amberAccent: '#F59E0B',
-            indigoAccent: '#6366F1',
-            skyAccent: '#0EA5E9'
+    if (window.tailwind) {
+      window.tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            fontFamily: { sans: ['Inter', 'sans-serif'] },
+            colors: {
+              bg: 'var(--color-bg)',
+              surface: 'var(--color-surface)',
+              surfaceLight: 'var(--color-surface-light)',
+              borderSubtle: 'var(--color-border)',
+              emeraldAccent: 'var(--color-accent)',
+              coralAccent: '#F43F5E',
+              amberAccent: '#F59E0B',
+              indigoAccent: '#6366F1',
+              skyAccent: '#0EA5E9'
+            }
           }
         }
-      }
-    };
+      };
+    }
   </script>
   <style>
     :root, [data-theme="midnight"] {
@@ -144,19 +148,41 @@
 </head>
 <body class="min-h-screen flex items-center justify-center sm:py-4 overflow-hidden">
 
-  <!-- Mobile App Container (Optimized for Android 1080x2400 & Responsive Viewports) -->
+  <!-- Mobile App Container -->
   <div id="app" class="app-shell relative w-full max-w-[460px] bg-bg sm:rounded-[40px] sm:border border-borderSubtle sm:shadow-2xl flex flex-col overflow-hidden">
 
     <!-- Toast Notification -->
-    <div id="toast" class="hidden absolute top-5 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-2xl bg-surfaceLight border border-borderSubtle shadow-xl flex items-center gap-2 text-xs font-semibold animate-fade-in">
+    <div id="toast" class="hidden absolute top-5 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-2xl bg-surfaceLight border border-borderSubtle shadow-xl flex items-center gap-2 text-xs font-semibold animate-fade-in whitespace-nowrap">
       <span id="toast-dot" class="w-2 h-2 rounded-full bg-emeraldAccent"></span>
       <span id="toast-msg" class="text-white">Saved</span>
+    </div>
+
+    <!-- Active Smart Reminder Banner -->
+    <div id="reminder-banner" class="hidden absolute top-4 left-4 right-4 z-[65] p-3.5 rounded-3xl bg-surfaceLight/95 backdrop-blur-xl border border-amberAccent/50 shadow-2xl animate-fade-in">
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div id="reminder-banner-icon" class="w-10 h-10 rounded-2xl bg-amberAccent/15 text-amberAccent flex items-center justify-center shrink-0">
+            <i data-lucide="bell-ring" class="w-5 h-5"></i>
+          </div>
+          <div class="min-w-0">
+            <div class="text-[10px] font-extrabold uppercase tracking-wider text-amberAccent">Smart Reminder</div>
+            <div id="reminder-banner-title" class="text-sm font-extrabold text-white truncate">Quest Reminder</div>
+            <div id="reminder-banner-time" class="text-[11px] text-gray-400">Time to complete your quest!</div>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="reminder-banner-done" class="px-3 py-2 rounded-xl bg-emeraldAccent text-bg text-xs font-extrabold tap-scale">Done</button>
+          <button onclick="dismissReminderBanner()" class="w-8 h-8 rounded-xl bg-bg border border-borderSubtle flex items-center justify-center text-gray-400 tap-scale">
+            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+      </div>
     </div>
 
     <!-- Scrollable Main Content -->
     <main id="main-content" class="flex-1 overflow-y-auto no-scrollbar safe-main-scroll px-4 pt-5"></main>
 
-    <!-- Bottom Navigation Bar (5 Tabs: Home, Calendar, Notes, Stats, Settings) -->
+    <!-- Bottom Navigation Bar (5 Tabs) -->
     <nav class="safe-bottom-nav shrink-0 bg-surface/95 backdrop-blur-xl border-t border-borderSubtle px-3 pt-2.5 flex items-center justify-around z-30">
       <button onclick="switchTab('home')" data-tab="home" class="nav-btn flex flex-col items-center gap-1 text-emeraldAccent tap-scale px-2 py-1">
         <i data-lucide="home" class="w-5 h-5"></i>
@@ -180,17 +206,16 @@
       </button>
     </nav>
 
-    <!-- Redesigned Professional Add / Edit Habit Modal -->
+    <!-- Create / Edit Quest Modal -->
     <div id="habit-modal" class="hidden absolute inset-0 z-40 bg-black/80 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div class="w-full max-w-[460px] bg-gradient-to-b from-surfaceLight/95 to-surface border-t sm:border border-borderSubtle rounded-t-[32px] sm:rounded-[32px] p-5 max-h-[88svh] overflow-y-auto no-scrollbar animate-fade-in shadow-2xl" style="padding-bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));">
-        <!-- Drag Handle (Mobile) -->
         <div class="w-10 h-1 rounded-full bg-borderSubtle mx-auto mb-3 sm:hidden"></div>
 
         <!-- Header with Live Preview Pill -->
         <div class="flex items-center justify-between pb-3.5 mb-4 border-b border-borderSubtle/80">
           <div class="flex items-center gap-3">
-            <div id="modal-live-badge" class="w-10 h-10 rounded-2xl bg-emeraldAccent/15 border border-emeraldAccent/40 flex items-center justify-center text-xl shadow-inner">
-              💪
+            <div id="modal-live-badge" class="w-10 h-10 rounded-2xl bg-emeraldAccent/15 border border-emeraldAccent/40 text-emeraldAccent flex items-center justify-center shadow-inner">
+              <i data-lucide="dumbbell" class="w-5 h-5"></i>
             </div>
             <div>
               <h2 id="habit-modal-title" class="text-base font-extrabold text-white tracking-tight">Create Quest</h2>
@@ -205,33 +230,26 @@
         <input type="hidden" id="habit-id" />
 
         <div class="space-y-4">
-          <!-- Habit Name + Quick Presets -->
+          <!-- Title -->
           <div class="bg-bg/70 border border-borderSubtle rounded-2xl p-3.5 space-y-2.5">
             <div class="flex items-center justify-between">
-              <label class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Quest Title</label>
+              <label class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Title</label>
               <span class="text-[10px] font-semibold text-emeraldAccent">+25 XP / day</span>
             </div>
             <input id="habit-name" type="text" placeholder="e.g., Morning Workout, Deep Work..." class="w-full bg-surface border border-borderSubtle rounded-xl px-3.5 py-2.5 text-sm font-medium text-white placeholder-gray-500 focus:outline-none focus:border-emeraldAccent transition-colors" />
-            <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
-              <button type="button" onclick="applyQuickPreset('Workout', '💪', '#10B981')" class="shrink-0 px-2.5 py-1 rounded-lg bg-surface border border-borderSubtle text-[10px] font-semibold text-gray-300 hover:border-emeraldAccent tap-scale">💪 Workout</button>
-              <button type="button" onclick="applyQuickPreset('Read 20 Pages', '📚', '#6366F1')" class="shrink-0 px-2.5 py-1 rounded-lg bg-surface border border-borderSubtle text-[10px] font-semibold text-gray-300 hover:border-indigoAccent tap-scale">📚 Read</button>
-              <button type="button" onclick="applyQuickPreset('Meditate 10m', '🧘', '#0EA5E9')" class="shrink-0 px-2.5 py-1 rounded-lg bg-surface border border-borderSubtle text-[10px] font-semibold text-gray-300 hover:border-skyAccent tap-scale">🧘 Meditate</button>
-              <button type="button" onclick="applyQuickPreset('Drink 3L Water', '💧', '#F59E0B')" class="shrink-0 px-2.5 py-1 rounded-lg bg-surface border border-borderSubtle text-[10px] font-semibold text-gray-300 hover:border-amberAccent tap-scale">💧 Hydrate</button>
-            </div>
           </div>
 
-          <!-- Icon & Accent Color Grid -->
+          <!-- Monochrome Line Icon & Theme Picker -->
           <div class="bg-bg/70 border border-borderSubtle rounded-2xl p-3.5 space-y-3.5">
             <div>
               <div class="flex items-center justify-between mb-2">
-                <label class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Choose Icon</label>
-                <span class="text-[10px] text-gray-500">Minimal set</span>
+                <label class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Icon</label>
               </div>
-              <div id="emoji-picker" class="grid grid-cols-5 gap-2"></div>
+              <div id="emoji-picker" class="max-h-44 overflow-y-auto no-scrollbar pr-0.5 space-y-3"></div>
             </div>
 
             <div class="pt-2 border-t border-borderSubtle/60 flex items-center justify-between">
-              <label class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Theme Accent</label>
+              <label class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Theme</label>
               <div id="color-picker" class="flex items-center gap-2.5"></div>
             </div>
           </div>
@@ -239,11 +257,18 @@
           <!-- Segmented Frequency Control -->
           <div class="bg-bg/70 border border-borderSubtle rounded-2xl p-3.5 space-y-2.5">
             <label class="block text-[11px] font-bold uppercase tracking-wider text-gray-400">Schedule Frequency</label>
-            <div class="grid grid-cols-2 gap-1.5 p-1 bg-surface rounded-xl border border-borderSubtle">
-              <button type="button" onclick="setModalFreq('daily')" id="freq-daily" class="py-2 rounded-lg text-xs font-bold bg-emeraldAccent text-bg shadow-sm transition-all tap-scale">Every Day</button>
-              <button type="button" onclick="setModalFreq('custom')" id="freq-custom" class="py-2 rounded-lg text-xs font-bold text-gray-400 transition-all tap-scale">Specific Days</button>
+            <div class="grid grid-cols-3 gap-1.5 p-1 bg-surface rounded-xl border border-borderSubtle">
+              <button type="button" onclick="setModalFreq('daily')" id="freq-daily" class="py-2 rounded-lg text-[11px] font-bold bg-emeraldAccent text-bg shadow-sm transition-all tap-scale">Every Day</button>
+              <button type="button" onclick="setModalFreq('custom')" id="freq-custom" class="py-2 rounded-lg text-[11px] font-bold text-gray-400 transition-all tap-scale">Weekdays</button>
+              <button type="button" onclick="setModalFreq('once')" id="freq-once" class="py-2 rounded-lg text-[11px] font-bold text-gray-400 transition-all tap-scale">Single Date</button>
             </div>
             <div id="day-picker" class="hidden flex items-center justify-between gap-1 pt-1.5"></div>
+            <div id="single-date-picker" class="hidden pt-1.5">
+              <div class="flex items-center justify-between bg-surface border border-borderSubtle rounded-xl px-3 py-2">
+                <span class="text-xs font-semibold text-gray-400">Target Date</span>
+                <input id="habit-single-date" type="date" class="bg-transparent text-xs font-bold text-emeraldAccent focus:outline-none" />
+              </div>
+            </div>
           </div>
 
           <!-- Reminder Card -->
@@ -296,7 +321,7 @@
       </div>
     </div>
 
-    <!-- Custom Delete Confirmation Modal (No native confirm()) -->
+    <!-- Custom Delete Confirmation Modal -->
     <div id="confirm-delete-modal" class="hidden absolute inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-5">
       <div class="w-full max-w-[320px] bg-surface border border-borderSubtle rounded-3xl p-5 text-center space-y-4 animate-fade-in shadow-2xl">
         <div class="w-12 h-12 rounded-2xl bg-coralAccent/15 text-coralAccent flex items-center justify-center mx-auto">
@@ -317,7 +342,7 @@
       </div>
     </div>
 
-    <!-- Settings Option Modal (Name, Theme, App Lock, etc.) -->
+    <!-- Settings Option Modal -->
     <div id="settings-option-modal" class="hidden absolute inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div class="w-full max-w-[460px] bg-surface border-t sm:border border-borderSubtle rounded-t-[32px] sm:rounded-[32px] p-5 space-y-4 animate-fade-in shadow-2xl" style="padding-bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));">
         <div class="flex items-center justify-between">
@@ -346,6 +371,25 @@
 
   <script>
     // ==========================================
+    // SAFE STORAGE WRAPPER (Works in Sandboxed Iframes & Mobile)
+    // ==========================================
+    const _memStorage = {};
+    function safeGetItem(key) {
+      try {
+        return window.localStorage.getItem(key);
+      } catch (e) {
+        return Object.prototype.hasOwnProperty.call(_memStorage, key) ? _memStorage[key] : null;
+      }
+    }
+    function safeSetItem(key, val) {
+      try {
+        window.localStorage.setItem(key, val);
+      } catch (e) {
+        _memStorage[key] = String(val);
+      }
+    }
+
+    // ==========================================
     // CONSTANTS & UTILITIES
     // ==========================================
     const STORAGE_KEY = 'habit_tick_pwa_v4';
@@ -361,11 +405,22 @@
       { id: 'vanilla', name: 'Vanilla Cream', swatch: '#FAF6F0', accent: '#D97706', desc: 'Warm minimal light' },
       { id: 'github', name: 'GitHub UI', swatch: '#0D1117', accent: '#238636', desc: 'Clean developer dark' }
     ];
-    const EMOJIS = [
-      '⚡', '🔥', '🎯', '💪', '🧠',
-      '📚', '💻', '💧', '🧘', '🏃',
-      '☀️', '🌙', '✍️', '💰', '🌱'
+
+    const ICON_CATEGORIES = [
+      {
+        label: 'SPORTS & FITNESS',
+        icons: ['activity', 'award', 'bike', 'sailboat', 'target', 'heart', 'dumbbell', 'footprints', 'flame', 'trophy', 'heart-pulse', 'waves']
+      },
+      {
+        label: 'FOOD & HEALTH',
+        icons: ['apple', 'salad', 'utensils', 'coffee', 'glass-water', 'cup-soda', 'croissant', 'cake-slice', 'pizza', 'soup', 'carrot', 'milk']
+      },
+      {
+        label: 'FOCUS & LIFESTYLE',
+        icons: ['brain', 'book-open', 'laptop', 'moon', 'sun', 'clock', 'bell', 'star', 'sparkles', 'rocket', 'leaf', 'check-circle']
+      }
     ];
+    const DEFAULT_ICON = 'dumbbell';
     const DAY_LABELS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
     const ACCENT_COLORS = [
       { name: 'Emerald', hex: '#10B981' },
@@ -374,6 +429,17 @@
       { name: 'Indigo', hex: '#6366F1' },
       { name: 'Sky', hex: '#0EA5E9' }
     ];
+
+    function isLineIconName(val) {
+      return typeof val === 'string' && /^[a-z0-9-]+$/.test(val);
+    }
+
+    function renderQuestIconHtml(iconVal, sizeClass = 'w-5 h-5') {
+      if (isLineIconName(iconVal)) {
+        return `<i data-lucide="${iconVal}" class="${sizeClass} stroke-[2]"></i>`;
+      }
+      return `<span>${iconVal || '⚡'}</span>`;
+    }
 
     function getTodayStr() {
       return formatDate(new Date());
@@ -396,6 +462,7 @@
     function showToast(msg, color = 'emerald') {
       const toast = document.getElementById('toast');
       const dot = document.getElementById('toast-dot');
+      if (!toast || !dot) return;
       document.getElementById('toast-msg').textContent = msg;
       dot.className = `w-2 h-2 rounded-full ${color === 'coral' ? 'bg-coralAccent' : color === 'amber' ? 'bg-amberAccent' : 'bg-emeraldAccent'}`;
       toast.classList.remove('hidden');
@@ -419,23 +486,21 @@
         customerId: generateCustomerId()
       };
       try {
-        const raw = localStorage.getItem(PREFS_KEY);
+        const raw = safeGetItem(PREFS_KEY);
         if (raw) {
           const parsed = { ...defaults, ...JSON.parse(raw) };
           if (!parsed.customerId) parsed.customerId = generateCustomerId();
           return parsed;
         }
       } catch (e) {}
-      localStorage.setItem(PREFS_KEY, JSON.stringify(defaults));
+      safeSetItem(PREFS_KEY, JSON.stringify(defaults));
       return defaults;
     }
 
     let prefs = loadPrefs();
 
     function savePrefs() {
-      try {
-        localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
-      } catch (e) {}
+      safeSetItem(PREFS_KEY, JSON.stringify(prefs));
     }
 
     function getInitialTab() {
@@ -443,7 +508,7 @@
       if (prefs.openAppOn && map[prefs.openAppOn]) {
         return map[prefs.openAppOn];
       }
-      const saved = localStorage.getItem(ACTIVE_TAB_KEY);
+      const saved = safeGetItem(ACTIVE_TAB_KEY);
       return ['home', 'calendar', 'notes', 'stats', 'settings'].includes(saved) ? saved : 'home';
     }
 
@@ -456,7 +521,7 @@
 
     function loadState() {
       try {
-        const raw = localStorage.getItem(STORAGE_KEY);
+        const raw = safeGetItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
           if (parsed && Array.isArray(parsed.habits)) {
@@ -489,7 +554,7 @@
     let selectedDate = getTodayStr();
     let calendarMonth = new Date();
     let calendarHabitFilter = 'all';
-    let modalEmoji = EMOJIS[0];
+    let modalEmoji = DEFAULT_ICON;
     let modalColor = ACCENT_COLORS[0].hex;
     let modalFreq = 'daily';
     let modalDays = [0, 1, 2, 3, 4, 5, 6];
@@ -501,11 +566,11 @@
 
     function saveState() {
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        safeSetItem(STORAGE_KEY, JSON.stringify(state));
         const today = getTodayStr();
         let autoBackup = { lastUpdated: null, dailySnapshots: {} };
         try {
-          const existing = JSON.parse(localStorage.getItem(BACKUP_KEY) || 'null');
+          const existing = JSON.parse(safeGetItem(BACKUP_KEY) || 'null');
           if (existing && typeof existing === 'object') autoBackup = existing;
         } catch (e) {}
         if (!autoBackup.dailySnapshots) autoBackup.dailySnapshots = {};
@@ -521,7 +586,7 @@
           note: (state.notes && state.notes[today]) || '',
           quickNotesCount: (state.quickNotes || []).length
         };
-        localStorage.setItem(BACKUP_KEY, JSON.stringify(autoBackup));
+        safeSetItem(BACKUP_KEY, JSON.stringify(autoBackup));
       } catch (e) {
         console.error('Failed to save state', e);
       }
@@ -537,13 +602,22 @@
 
     function switchTab(tab) {
       currentTab = tab;
-      localStorage.setItem(ACTIVE_TAB_KEY, tab);
+      safeSetItem(ACTIVE_TAB_KEY, tab);
       updateNavHighlight();
       render();
     }
 
+    function selectHomeDate(dStr) {
+      selectedDate = dStr;
+      render();
+    }
+
     function isHabitVisibleOnDate(habit, dateStr) {
+      if (habit.deletedAt && dateStr >= habit.deletedAt) return false;
       if (habit.logs && habit.logs[dateStr]) return true;
+      if (habit.freq === 'once') {
+        return habit.targetDate === dateStr;
+      }
       if (habit.createdAt && dateStr < habit.createdAt) return false;
       if (habit.freq === 'custom' && Array.isArray(habit.days)) {
         const [y, m, d] = dateStr.split('-').map(Number);
@@ -624,6 +698,14 @@
       return { totalXp, level, currentLevelXp, xpPerLevel, progressPct, rankTitle };
     }
 
+    function refreshIcons() {
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        try {
+          window.lucide.createIcons();
+        } catch (e) {}
+      }
+    }
+
     function render() {
       updateNavHighlight();
       const main = document.getElementById('main-content');
@@ -639,7 +721,7 @@
       } else if (currentTab === 'settings') {
         main.innerHTML = renderSettings();
       }
-      lucide.createIcons();
+      refreshIcons();
     }
 
     // ==========================================
@@ -679,7 +761,7 @@
       }
 
       const ribbonDays = [];
-      for (let i = -5; i <= 1; i++) {
+      for (let i = -4; i <= 2; i++) {
         const dStr = addDays(today, i);
         const dt = new Date(dStr + 'T00:00:00');
         const dayLetter = dt.toLocaleDateString('en-US', { weekday: 'short' }).slice(0, 2).toUpperCase();
@@ -690,7 +772,7 @@
         const hasAny = doneCount > 0;
         const isSelected = dStr === selectedDate;
         ribbonDays.push(`
-          <button onclick="selectedDate='${dStr}'; render();" class="flex flex-col items-center gap-1 py-2 rounded-2xl border transition-all tap-scale ${
+          <button onclick="selectHomeDate('${dStr}')" class="flex flex-col items-center gap-1 py-2 rounded-2xl border transition-all tap-scale ${
             isSelected
               ? 'bg-emeraldAccent/15 border-emeraldAccent shadow-md shadow-emerald-500/10'
               : 'bg-surface border-borderSubtle'
@@ -721,11 +803,11 @@
           <div class="bg-surface border border-dashed border-borderSubtle rounded-3xl p-7 text-center space-y-3">
             <div class="w-12 h-12 rounded-2xl bg-emeraldAccent/15 text-emeraldAccent flex items-center justify-center mx-auto text-2xl">${isPastDate ? '📅' : '⚡'}</div>
             <div>
-              <h3 class="text-sm font-extrabold text-white">${isPastDate ? 'No Quests Recorded on This Date' : 'Start Your First Daily Quest'}</h3>
-              <p class="text-xs text-gray-400 mt-1">${isPastDate ? 'New quests cannot be added to past dates. Tap Today to create a quest.' : 'Build streaks, earn +25 XP per habit, and level up your daily discipline.'}</p>
+              <h3 class="text-sm font-extrabold text-white">${isPastDate ? 'No Quests Recorded on This Date' : selectedDate > today ? `No Quests Scheduled for ${selectedDate}` : 'Start Your First Daily Quest'}</h3>
+              <p class="text-xs text-gray-400 mt-1">${isPastDate ? 'New quests cannot be added to past dates. Tap Today to create a quest.' : selectedDate > today ? 'Add a one-time quest just for this date, or set a regular daily quest.' : 'Build streaks, earn +25 XP per habit, and level up your daily discipline.'}</p>
             </div>
             ${isPastDate ? `
-              <button onclick="selectedDate='${today}'; render();" class="px-5 py-2.5 rounded-2xl bg-surfaceLight border border-borderSubtle text-white text-xs font-extrabold tap-scale">
+              <button onclick="selectHomeDate('${today}')" class="px-5 py-2.5 rounded-2xl bg-surfaceLight border border-borderSubtle text-white text-xs font-extrabold tap-scale">
                 Back to Today
               </button>
             ` : `
@@ -740,48 +822,52 @@
           const done = !!(h.logs && h.logs[selectedDate]);
           const s = getHabitStats(h);
           const streakPct = Math.min(100, Math.round((s.currentStreak / 14) * 100));
-          const hasNote = !!(h.note && h.note.trim());
           return `
-            <div onclick="${isPastDate ? "showToast('Previous dates are read-only', 'amber')" : `openHabitModal('${h.id}')`}" class="group relative overflow-hidden rounded-3xl border transition-all duration-200 ${isPastDate ? 'cursor-default opacity-90' : 'cursor-pointer tap-scale'} ${
+            <div onclick="${isPastDate ? "showToast('Previous dates are locked', 'amber')" : `openHabitModal('${h.id}')`}" class="group relative overflow-hidden rounded-3xl border transition-all duration-200 ${isPastDate ? 'cursor-default opacity-95' : 'cursor-pointer tap-scale'} ${
               done
                 ? 'bg-surface/80 border-emeraldAccent/45'
                 : 'bg-surface border-borderSubtle hover:border-gray-600'
             }">
               <div class="p-3.5 flex items-center justify-between gap-3">
                 <div class="flex items-center gap-3 min-w-0">
-                  <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl shrink-0 transition-transform group-hover:scale-105" style="background-color: ${h.color}22; border: 1px solid ${h.color}44;">
-                    ${h.emoji}
+                  <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl shrink-0 transition-transform group-hover:scale-105" style="background-color: ${h.color}22; border: 1px solid ${h.color}44; color: ${h.color};">
+                    ${renderQuestIconHtml(h.emoji, 'w-6 h-6')}
                   </div>
                   <div class="min-w-0">
-                    <div class="flex items-center gap-2">
+                    <div class="flex items-center gap-1.5">
                       <span class="text-sm font-extrabold truncate ${done ? 'line-through text-gray-400' : 'text-white'}">${h.name}</span>
+                      ${isPastDate ? `<span title="Locked past quest" class="text-xs shrink-0">🔒</span>` : ''}
                     </div>
-                    <div class="flex items-center gap-2 mt-1">
+                    <div class="flex items-center gap-1.5 flex-wrap mt-1">
                       <span class="px-2 py-0.5 rounded-lg bg-amberAccent/15 text-amberAccent text-[10px] font-extrabold">🔥 ${s.currentStreak}d</span>
                       <span class="px-2 py-0.5 rounded-lg bg-indigoAccent/15 text-indigoAccent text-[10px] font-bold">+25 XP</span>
+                      ${h.freq === 'once' ? `<span class="px-2 py-0.5 rounded-lg bg-emeraldAccent/15 text-emeraldAccent text-[10px] font-bold">Only ${h.targetDate}</span>` : ''}
                       ${h.freq === 'custom' && Array.isArray(h.days) ? `<span class="px-2 py-0.5 rounded-lg bg-skyAccent/15 text-skyAccent text-[10px] font-bold">${h.days.map(idx => DAY_LABELS[idx]).join('·')}</span>` : ''}
                     </div>
                   </div>
                 </div>
 
                 <div class="flex items-center gap-2 shrink-0">
-                  <button onclick="event.stopPropagation(); openHabitNoteModal('${h.id}')" title="Quest Note" class="w-8 h-8 rounded-xl border border-borderSubtle bg-bg flex items-center justify-center tap-scale ${hasNote ? 'text-amberAccent border-amberAccent/50' : 'text-gray-500'}">
-                    <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
-                  </button>
                   ${!isPastDate ? `
                     <button onclick="event.stopPropagation(); requestDeleteHabit('${h.id}')" title="Delete Quest" class="w-8 h-8 rounded-xl border border-borderSubtle bg-bg flex items-center justify-center text-gray-500 hover:text-coralAccent hover:border-coralAccent/40 tap-scale">
                       <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                     </button>
                   ` : ''}
-                  <button onclick="event.stopPropagation(); toggleHabitLog('${h.id}')" ${isPastDate ? 'aria-disabled="true" title="Locked past date"' : ''} class="w-10 h-10 rounded-2xl border-2 flex items-center justify-center transition-all ${
-                    isPastDate
-                      ? (done ? 'border-emeraldAccent/50 bg-emeraldAccent/40 text-bg cursor-not-allowed' : 'border-borderSubtle/60 bg-bg/60 text-gray-600 cursor-not-allowed')
-                      : (done
+                  ${isPastDate ? `
+                    <button onclick="event.stopPropagation(); toggleHabitLog('${h.id}')" aria-disabled="true" title="Locked past date" class="w-10 h-10 rounded-2xl border-2 flex items-center justify-center transition-all cursor-not-allowed ${
+                      done ? 'border-emeraldAccent/50 bg-emeraldAccent/20 text-emeraldAccent' : 'border-borderSubtle/70 bg-bg/70 text-gray-400'
+                    }">
+                      <span class="text-sm">🔒</span>
+                    </button>
+                  ` : `
+                    <button onclick="event.stopPropagation(); toggleHabitLog('${h.id}')" class="w-10 h-10 rounded-2xl border-2 flex items-center justify-center transition-all ${
+                      done
                         ? 'border-emeraldAccent bg-emeraldAccent text-bg shadow-lg shadow-emerald-500/30 pop-check tap-scale'
-                        : 'border-borderSubtle bg-bg text-gray-500 hover:border-emeraldAccent/60 tap-scale')
-                  }">
-                    <i data-lucide="${isPastDate && !done ? 'lock' : 'check'}" class="w-4 h-4 stroke-[3]"></i>
-                  </button>
+                        : 'border-borderSubtle bg-bg text-gray-500 hover:border-emeraldAccent/60 tap-scale'
+                    }">
+                      <i data-lucide="check" class="w-4 h-4 stroke-[3]"></i>
+                    </button>
+                  `}
                 </div>
               </div>
               <div class="h-1 w-full bg-bg">
@@ -870,7 +956,7 @@
             </h2>
             ${isPastDate ? `
               <span class="text-[10px] font-semibold text-gray-500 flex items-center gap-1">
-                <i data-lucide="lock" class="w-3 h-3"></i> Past Log
+                🔒 Past Log
               </span>
             ` : `
               <button onclick="openHabitModal()" class="text-xs font-bold text-emeraldAccent flex items-center gap-1 tap-scale">
@@ -930,9 +1016,9 @@
         <div class="space-y-4 animate-fade-in">
           <div class="flex items-center justify-between">
             <h1 class="text-xl font-extrabold text-white">Calendar</h1>
-            <select onchange="calendarHabitFilter = this.value; render();" class="bg-surface border border-borderSubtle rounded-xl px-3 py-1.5 text-xs text-gray-300 focus:outline-none">
+            <select onchange="setCalendarFilter(this.value)" class="bg-surface border border-borderSubtle rounded-xl px-3 py-1.5 text-xs text-gray-300 focus:outline-none">
               <option value="all" ${calendarHabitFilter === 'all' ? 'selected' : ''}>All Habits</option>
-              ${state.habits.map(h => `<option value="${h.id}" ${calendarHabitFilter === h.id ? 'selected' : ''}>${h.emoji} ${h.name}</option>`).join('')}
+              ${state.habits.map(h => `<option value="${h.id}" ${calendarHabitFilter === h.id ? 'selected' : ''}>${h.name}</option>`).join('')}
             </select>
           </div>
 
@@ -970,6 +1056,16 @@
           ` : ''}
         </div>
       `;
+    }
+
+    function setCalendarFilter(val) {
+      calendarHabitFilter = val;
+      render();
+    }
+
+    function setNotesSearch(val) {
+      notesSearchQuery = val;
+      render();
     }
 
     function renderNotes() {
@@ -1013,7 +1109,7 @@
 
           <div class="relative">
             <i data-lucide="search" class="w-4 h-4 text-gray-500 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
-            <input type="text" value="${notesSearchQuery}" oninput="notesSearchQuery = this.value; render();" placeholder="Search your notes..." class="w-full bg-surface border border-borderSubtle rounded-2xl pl-10 pr-4 py-2.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-emeraldAccent" />
+            <input type="text" value="${notesSearchQuery}" oninput="setNotesSearch(this.value)" placeholder="Search your notes..." class="w-full bg-surface border border-borderSubtle rounded-2xl pl-10 pr-4 py-2.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-emeraldAccent" />
           </div>
 
           ${notes.length === 0 ? `
@@ -1070,7 +1166,7 @@
       document.getElementById('day-note-date').textContent = existing ? `Last updated ${existing.updatedAt}` : 'Write anything you want to remember';
       document.getElementById('day-note-input').value = existing ? existing.text : '';
       document.getElementById('day-note-modal').classList.remove('hidden');
-      lucide.createIcons();
+      refreshIcons();
     }
 
     function deleteQuickNote(noteId) {
@@ -1088,20 +1184,7 @@
       document.getElementById('day-note-date').textContent = new Date(dStr + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
       document.getElementById('day-note-input').value = (state.notes && state.notes[dStr]) || '';
       document.getElementById('day-note-modal').classList.remove('hidden');
-      lucide.createIcons();
-    }
-
-    function openHabitNoteModal(habitId) {
-      const h = state.habits.find(x => x.id === habitId);
-      if (!h) return;
-      activeQuickNoteId = null;
-      activeNoteHabitId = habitId;
-      activeDayModalDate = null;
-      document.getElementById('day-note-modal-title').textContent = `${h.emoji} ${h.name} — Note`;
-      document.getElementById('day-note-date').textContent = 'Personal habit reminder, rules, or reflection';
-      document.getElementById('day-note-input').value = h.note || '';
-      document.getElementById('day-note-modal').classList.remove('hidden');
-      lucide.createIcons();
+      refreshIcons();
     }
 
     function closeDayNoteModal() {
@@ -1133,15 +1216,6 @@
         showToast('Note saved (+10 XP)');
         return;
       }
-      if (activeNoteHabitId) {
-        const h = state.habits.find(x => x.id === activeNoteHabitId);
-        if (h) h.note = val;
-        saveState();
-        closeDayNoteModal();
-        render();
-        showToast('Habit note saved');
-        return;
-      }
       if (!state.notes) state.notes = {};
       if (val) state.notes[activeDayModalDate] = val;
       else delete state.notes[activeDayModalDate];
@@ -1152,7 +1226,7 @@
     }
 
     // ==========================================
-    // 3. STATS & HEATMAP (Upgraded Eye-Catching Analytics & Achievements)
+    // 3. STATS & HEATMAP
     // ==========================================
     function renderStats() {
       const today = getTodayStr();
@@ -1164,7 +1238,6 @@
       const circ = 2 * Math.PI * 38;
       const doneDash = totalHabits ? (doneToday / totalHabits) * circ : 0;
 
-      // Aggregate KPIs across all habits
       let allTimeCompletions = 0;
       let highestStreak = 0;
       state.habits.forEach(h => {
@@ -1173,7 +1246,6 @@
         if (s.bestStreak > highestStreak) highestStreak = s.bestStreak;
       });
 
-      // GitHub-style Contribution Heatmap (last 18 weeks = 126 days) + Perfect Days count
       let heatCells = '';
       let perfectDaysCount = 0;
       for (let i = 125; i >= 0; i--) {
@@ -1189,7 +1261,6 @@
         heatCells += `<div title="${dStr}: ${count}/${totalHabits}" class="w-3 h-3 rounded-[3px] transition-transform hover:scale-125" style="background-color: ${bg};"></div>`;
       }
 
-      // Weekly Productivity Report (Last 7 Days)
       const xp = getXpStats();
       const weekDays = [];
       let weekTotalDone = 0;
@@ -1208,7 +1279,6 @@
       const weekScore = weekPossible ? Math.round((weekTotalDone / weekPossible) * 100) : 0;
       const weekXpEarned = weekTotalDone * 25;
 
-      // Unlockable Trophy Milestones
       const totalNotesCount = (state.quickNotes || []).length + Object.keys(state.notes || {}).length;
       const achievements = [
         { icon: '⚡', title: 'First Spark', desc: '1+ quest done', unlocked: allTimeCompletions >= 1 },
@@ -1219,14 +1289,12 @@
         { icon: '👑', title: 'Legend', desc: 'Level 5 reached', unlocked: xp.level >= 5 }
       ];
 
-      // Sorted Habit Leaderboard
       const rankedHabits = [...state.habits]
         .map(h => ({ ...h, stats: getHabitStats(h) }))
         .sort((a, b) => b.stats.currentStreak - a.stats.currentStreak || b.stats.total - a.stats.total);
 
       return `
         <div class="space-y-4 animate-fade-in">
-          <!-- Header -->
           <div class="flex items-center justify-between">
             <div>
               <h1 class="text-xl font-extrabold text-white tracking-tight">Analytics &amp; Ranks</h1>
@@ -1238,7 +1306,6 @@
             </div>
           </div>
 
-          <!-- Hero XP & Rank Banner -->
           <div class="relative overflow-hidden bg-gradient-to-br from-indigoAccent/25 via-surface to-emeraldAccent/15 border border-indigoAccent/40 rounded-3xl p-4 space-y-3 shadow-lg">
             <div class="flex items-center justify-between">
               <div class="flex items-center gap-3">
@@ -1266,7 +1333,6 @@
             </div>
           </div>
 
-          <!-- 4-Card KPI Bento Grid -->
           <div class="grid grid-cols-2 gap-2.5">
             <div class="bg-surface border border-borderSubtle rounded-3xl p-3.5 flex items-center gap-3">
               <div class="w-10 h-10 rounded-2xl bg-amberAccent/15 text-amberAccent flex items-center justify-center text-lg shrink-0">🔥</div>
@@ -1301,7 +1367,6 @@
             </div>
           </div>
 
-          <!-- Weekly Momentum Bar Chart -->
           <div class="bg-surface border border-borderSubtle rounded-3xl p-4 space-y-3.5">
             <div class="flex items-center justify-between">
               <div>
@@ -1324,7 +1389,6 @@
             </div>
           </div>
 
-          <!-- Today's Focus Ring + Trophy Shelf -->
           <div class="bg-surface border border-borderSubtle rounded-3xl p-4 flex items-center justify-between gap-4">
             <div class="relative w-24 h-24 shrink-0">
               <svg class="w-24 h-24 -rotate-90" viewBox="0 0 100 100">
@@ -1350,7 +1414,6 @@
             </div>
           </div>
 
-          <!-- Trophy Case / Milestones -->
           <div class="bg-surface border border-borderSubtle rounded-3xl p-4 space-y-3">
             <div class="flex items-center justify-between">
               <h3 class="text-xs font-extrabold uppercase tracking-wider text-white">Trophy Case</h3>
@@ -1371,7 +1434,6 @@
             </div>
           </div>
 
-          <!-- 18-Week Contribution Heatmap -->
           <div class="bg-surface border border-borderSubtle rounded-3xl p-4 space-y-3">
             <div class="flex items-center justify-between">
               <h3 class="text-xs font-extrabold uppercase tracking-wider text-white">Consistency Matrix</h3>
@@ -1388,7 +1450,6 @@
             </div>
           </div>
 
-          <!-- Quest Leaderboard -->
           <div class="space-y-2.5">
             <div class="flex items-center justify-between px-1">
               <h3 class="text-xs font-extrabold uppercase tracking-wider text-gray-400">Quest Leaderboard</h3>
@@ -1405,8 +1466,8 @@
                 <div class="bg-surface border border-borderSubtle rounded-3xl p-3.5 space-y-2.5">
                   <div class="flex items-center justify-between">
                     <div class="flex items-center gap-3 min-w-0">
-                      <div class="w-9 h-9 rounded-2xl flex items-center justify-center text-lg shrink-0" style="background-color: ${h.color}22; border: 1px solid ${h.color}44;">
-                        ${h.emoji}
+                      <div class="w-9 h-9 rounded-2xl flex items-center justify-center text-lg shrink-0" style="background-color: ${h.color}22; border: 1px solid ${h.color}44; color: ${h.color};">
+                        ${renderQuestIconHtml(h.emoji, 'w-4 h-4')}
                       </div>
                       <div class="min-w-0">
                         <div class="flex items-center gap-1.5">
@@ -1442,10 +1503,10 @@
     // ==========================================
     function renderSettings() {
       const notifStatus = ('Notification' in window) && Notification.permission === 'granted' ? 'On' : 'Off';
-      const activeThemeObj = THEMES.find(t => t.id === (localStorage.getItem(THEME_KEY) || 'midnight')) || THEMES[0];
+      const activeThemeObj = THEMES.find(t => t.id === (safeGetItem(THEME_KEY) || 'midnight')) || THEMES[0];
       let backupSubtitle = 'Export or restore JSON backup';
       try {
-        const b = JSON.parse(localStorage.getItem(BACKUP_KEY) || 'null');
+        const b = JSON.parse(safeGetItem(BACKUP_KEY) || 'null');
         if (b && b.lastUpdated) {
           const dt = new Date(b.lastUpdated);
           backupSubtitle = `Last saved ${dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
@@ -1454,7 +1515,6 @@
 
       return `
         <div class="space-y-5 animate-fade-in">
-          <!-- Header -->
           <div class="flex items-center gap-3 pt-1">
             <button onclick="switchTab('home')" class="w-9 h-9 rounded-2xl bg-surface border border-borderSubtle flex items-center justify-center text-white tap-scale">
               <i data-lucide="arrow-left" class="w-4 h-4"></i>
@@ -1462,11 +1522,9 @@
             <h1 class="text-xl font-extrabold text-white tracking-tight">Settings</h1>
           </div>
 
-          <!-- APP SECTION -->
           <div class="space-y-2">
             <div class="text-[11px] font-extrabold uppercase tracking-wider text-gray-400 px-1">APP</div>
             <div class="bg-surface border border-borderSubtle rounded-3xl divide-y divide-borderSubtle/70 overflow-hidden">
-              <!-- Name -->
               <button onclick="openSettingsOption('name')" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-surfaceLight/50 transition-colors tap-scale">
                 <div class="flex items-center gap-3 min-w-0">
                   <div class="w-9 h-9 rounded-xl bg-emeraldAccent/15 text-emeraldAccent flex items-center justify-center shrink-0">
@@ -1480,7 +1538,6 @@
                 </div>
               </button>
 
-              <!-- Theme -->
               <button onclick="openSettingsOption('theme')" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-surfaceLight/50 transition-colors tap-scale">
                 <div class="flex items-center gap-3 min-w-0">
                   <div class="w-9 h-9 rounded-xl bg-emeraldAccent/15 text-emeraldAccent flex items-center justify-center shrink-0">
@@ -1494,7 +1551,6 @@
                 </div>
               </button>
 
-              <!-- Week starts on -->
               <button onclick="openSettingsOption('week')" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-surfaceLight/50 transition-colors tap-scale">
                 <div class="flex items-center gap-3 min-w-0">
                   <div class="w-9 h-9 rounded-xl bg-emeraldAccent/15 text-emeraldAccent flex items-center justify-center shrink-0">
@@ -1508,7 +1564,6 @@
                 </div>
               </button>
 
-              <!-- Open app on -->
               <button onclick="openSettingsOption('openOn')" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-surfaceLight/50 transition-colors tap-scale">
                 <div class="flex items-center gap-3 min-w-0">
                   <div class="w-9 h-9 rounded-xl bg-emeraldAccent/15 text-emeraldAccent flex items-center justify-center shrink-0">
@@ -1522,7 +1577,6 @@
                 </div>
               </button>
 
-              <!-- Reminders -->
               <button onclick="openSettingsOption('reminders')" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-surfaceLight/50 transition-colors tap-scale">
                 <div class="flex items-center gap-3 min-w-0">
                   <div class="w-9 h-9 rounded-xl bg-emeraldAccent/15 text-emeraldAccent flex items-center justify-center shrink-0">
@@ -1538,9 +1592,8 @@
             </div>
           </div>
 
-          <!-- DATA & BACKUP SECTION -->
           <div class="space-y-2">
-            <div class="text-[11px] font-extrabold uppercase tracking-wider text-gray-400 px-1">DATA & BACKUP</div>
+            <div class="text-[11px] font-extrabold uppercase tracking-wider text-gray-400 px-1">DATA &amp; BACKUP</div>
             <div class="bg-surface border border-borderSubtle rounded-3xl divide-y divide-borderSubtle/70 overflow-hidden">
               <button onclick="exportBackup()" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-surfaceLight/50 transition-colors tap-scale">
                 <div class="flex items-center gap-3 min-w-0 text-left">
@@ -1562,7 +1615,7 @@
                   </div>
                   <div>
                     <div class="text-sm font-semibold text-white">Import Backup</div>
-                    <div class="text-[11px] text-gray-400">Restore habits & notes from JSON</div>
+                    <div class="text-[11px] text-gray-400">Restore habits &amp; notes from JSON</div>
                   </div>
                 </div>
                 <i data-lucide="chevron-right" class="w-4 h-4 text-gray-500 shrink-0"></i>
@@ -1584,11 +1637,9 @@
             </div>
           </div>
 
-          <!-- ACCOUNT & PRIVACY SECTION -->
           <div class="space-y-2">
-            <div class="text-[11px] font-extrabold uppercase tracking-wider text-gray-400 px-1">ACCOUNT & PRIVACY</div>
+            <div class="text-[11px] font-extrabold uppercase tracking-wider text-gray-400 px-1">ACCOUNT &amp; PRIVACY</div>
             <div class="bg-surface border border-borderSubtle rounded-3xl divide-y divide-borderSubtle/70 overflow-hidden">
-              <!-- App Lock -->
               <button onclick="openSettingsOption('appLock')" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-surfaceLight/50 transition-colors tap-scale">
                 <div class="flex items-center gap-3 min-w-0">
                   <div class="w-9 h-9 rounded-xl bg-emeraldAccent/15 text-emeraldAccent flex items-center justify-center shrink-0">
@@ -1602,7 +1653,6 @@
                 </div>
               </button>
 
-              <!-- Customer ID -->
               <button onclick="copyCustomerId()" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-surfaceLight/50 transition-colors tap-scale">
                 <div class="flex items-center gap-3 min-w-0">
                   <div class="w-9 h-9 rounded-xl bg-emeraldAccent/15 text-emeraldAccent flex items-center justify-center shrink-0">
@@ -1616,7 +1666,6 @@
                 <i data-lucide="copy" class="w-4 h-4 text-emeraldAccent shrink-0"></i>
               </button>
 
-              <!-- Clear All Data -->
               <button onclick="requestResetAllData()" class="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-surfaceLight/50 transition-colors tap-scale">
                 <div class="flex items-center gap-3 min-w-0">
                   <div class="w-9 h-9 rounded-xl bg-coralAccent/15 text-coralAccent flex items-center justify-center shrink-0">
@@ -1627,7 +1676,6 @@
                 <i data-lucide="chevron-right" class="w-4 h-4 text-gray-500 shrink-0"></i>
               </button>
 
-              <!-- Version -->
               <div class="w-full px-4 py-3.5 flex items-center justify-between gap-3">
                 <div class="flex items-center gap-3 min-w-0">
                   <div class="w-9 h-9 rounded-xl bg-emeraldAccent/15 text-emeraldAccent flex items-center justify-center shrink-0">
@@ -1641,6 +1689,30 @@
           </div>
         </div>
       `;
+    }
+
+    function setWeekStartsOn(day) {
+      prefs.weekStartsOn = day;
+      savePrefs();
+      closeSettingsModal();
+      render();
+      showToast(`Week starts on ${day}`);
+    }
+
+    function setOpenAppOn(label) {
+      prefs.openAppOn = label;
+      savePrefs();
+      closeSettingsModal();
+      render();
+      showToast(`Startup tab: ${label}`);
+    }
+
+    function disableAppLock() {
+      prefs.appLockPin = '';
+      savePrefs();
+      closeSettingsModal();
+      render();
+      showToast('App Lock disabled');
     }
 
     function openSettingsOption(type) {
@@ -1657,7 +1729,7 @@
         `;
       } else if (type === 'theme') {
         title.textContent = 'Choose Theme';
-        const activeTheme = localStorage.getItem(THEME_KEY) || 'midnight';
+        const activeTheme = safeGetItem(THEME_KEY) || 'midnight';
         body.innerHTML = THEMES.map(t => `
           <button onclick="applyTheme('${t.id}'); closeSettingsModal();" class="w-full p-3 rounded-2xl border flex items-center justify-between tap-scale ${activeTheme === t.id ? 'border-emeraldAccent bg-emeraldAccent/10' : 'border-borderSubtle bg-bg'}">
             <div class="flex items-center gap-3">
@@ -1675,7 +1747,7 @@
       } else if (type === 'week') {
         title.textContent = 'Week Starts On';
         body.innerHTML = ['Monday', 'Sunday'].map(day => `
-          <button onclick="prefs.weekStartsOn='${day}'; savePrefs(); closeSettingsModal(); render(); showToast('Week starts on ${day}');" class="w-full p-3.5 rounded-2xl border flex items-center justify-between tap-scale ${prefs.weekStartsOn === day ? 'border-emeraldAccent bg-emeraldAccent/10' : 'border-borderSubtle bg-bg'}">
+          <button onclick="setWeekStartsOn('${day}')" class="w-full p-3.5 rounded-2xl border flex items-center justify-between tap-scale ${prefs.weekStartsOn === day ? 'border-emeraldAccent bg-emeraldAccent/10' : 'border-borderSubtle bg-bg'}">
             <span class="text-xs font-bold text-white">${day}</span>
             ${prefs.weekStartsOn === day ? '<i data-lucide="check" class="w-4 h-4 text-emeraldAccent"></i>' : ''}
           </button>
@@ -1690,7 +1762,7 @@
           { label: 'Stats', desc: 'Always start on Stats' }
         ];
         body.innerHTML = options.map(opt => `
-          <button onclick="prefs.openAppOn='${opt.label}'; savePrefs(); closeSettingsModal(); render(); showToast('Startup tab: ${opt.label}');" class="w-full p-3 rounded-2xl border flex items-center justify-between tap-scale ${prefs.openAppOn === opt.label ? 'border-emeraldAccent bg-emeraldAccent/10' : 'border-borderSubtle bg-bg'}">
+          <button onclick="setOpenAppOn('${opt.label}')" class="w-full p-3 rounded-2xl border flex items-center justify-between tap-scale ${prefs.openAppOn === opt.label ? 'border-emeraldAccent bg-emeraldAccent/10' : 'border-borderSubtle bg-bg'}">
             <div class="text-left">
               <div class="text-xs font-bold text-white">${opt.label}</div>
               <div class="text-[10px] text-gray-400">${opt.desc}</div>
@@ -1701,7 +1773,7 @@
       } else if (type === 'reminders') {
         title.textContent = 'Habit Reminders';
         body.innerHTML = `
-          <p class="text-xs text-gray-400">Receive push notifications at your scheduled habit times.</p>
+          <p class="text-xs text-gray-400">Receive push notifications &amp; audio alerts at your scheduled habit times.</p>
           <button onclick="requestNotificationPermission(); closeSettingsModal();" class="w-full py-3 rounded-2xl bg-emeraldAccent text-bg text-xs font-extrabold tap-scale">Enable Notifications</button>
           <button onclick="sendTestNotification(); closeSettingsModal();" class="w-full py-3 rounded-2xl bg-bg border border-borderSubtle text-xs font-semibold text-gray-300 tap-scale">Send Test Notification</button>
         `;
@@ -1711,14 +1783,14 @@
           <p class="text-xs text-gray-400">${prefs.appLockPin ? 'Enter a new 4-digit PIN or disable App Lock.' : 'Set a 4-digit PIN to protect your habits and notes.'}</p>
           <input id="pref-pin-input" type="password" inputmode="numeric" maxlength="4" placeholder="Enter 4-digit PIN" class="w-full text-center tracking-[0.4em] bg-bg border border-borderSubtle rounded-2xl px-4 py-3 text-base font-bold text-white focus:outline-none focus:border-emeraldAccent" />
           <div class="grid grid-cols-2 gap-2">
-            ${prefs.appLockPin ? `<button onclick="prefs.appLockPin=''; savePrefs(); closeSettingsModal(); render(); showToast('App Lock disabled');" class="py-3 rounded-2xl bg-coralAccent/15 text-coralAccent text-xs font-bold tap-scale">Turn Off</button>` : `<button onclick="closeSettingsModal()" class="py-3 rounded-2xl bg-bg border border-borderSubtle text-xs font-semibold text-gray-300 tap-scale">Cancel</button>`}
+            ${prefs.appLockPin ? `<button onclick="disableAppLock()" class="py-3 rounded-2xl bg-coralAccent/15 text-coralAccent text-xs font-bold tap-scale">Turn Off</button>` : `<button onclick="closeSettingsModal()" class="py-3 rounded-2xl bg-bg border border-borderSubtle text-xs font-semibold text-gray-300 tap-scale">Cancel</button>`}
             <button onclick="saveAppLockPin()" class="py-3 rounded-2xl bg-emeraldAccent text-bg text-xs font-extrabold tap-scale">Set PIN</button>
           </div>
         `;
       }
 
       modal.classList.remove('hidden');
-      lucide.createIcons();
+      refreshIcons();
     }
 
     function closeSettingsModal() {
@@ -1766,18 +1838,20 @@
 
     function requestNotificationPermission() {
       if (!('Notification' in window)) {
-        showToast('Notifications not supported here', 'amber');
+        showToast('In-app reminders active!', 'emerald');
         return;
       }
       Notification.requestPermission().then(perm => {
-        showToast(`Permission: ${perm}`);
+        showToast(`Notifications: ${perm}`);
         render();
+      }).catch(() => {
+        showToast('In-app reminders active!', 'emerald');
       });
     }
 
     function applyTheme(themeId) {
       document.documentElement.setAttribute('data-theme', themeId);
-      localStorage.setItem(THEME_KEY, themeId);
+      safeSetItem(THEME_KEY, themeId);
       const t = THEMES.find(x => x.id === themeId);
       const metaTheme = document.querySelector('meta[name="theme-color"]');
       if (metaTheme && t) metaTheme.setAttribute('content', t.swatch);
@@ -1786,7 +1860,7 @@
     }
 
     function exportBackup() {
-      const autoBackup = JSON.parse(localStorage.getItem(BACKUP_KEY) || '{"dailySnapshots":{}}');
+      const autoBackup = JSON.parse(safeGetItem(BACKUP_KEY) || '{"dailySnapshots":{}}');
       const fullPayload = {
         ...state,
         exportedAt: new Date().toISOString(),
@@ -1847,7 +1921,7 @@
       pendingDeleteHabitId = '__ALL_DATA__';
       document.getElementById('confirm-delete-text').textContent = 'Are you sure you want to delete ALL habits, history, and notes? Export a JSON backup first to stay safe.';
       document.getElementById('confirm-delete-modal').classList.remove('hidden');
-      lucide.createIcons();
+      refreshIcons();
     }
 
     function closeConfirmDeleteModal() {
@@ -1862,7 +1936,20 @@
         closeConfirmDeleteModal();
         return;
       }
-      state.habits = state.habits.filter(h => h.id !== pendingDeleteHabitId);
+      const today = getTodayStr();
+      const targetHabit = state.habits.find(h => h.id === pendingDeleteHabitId);
+      if (targetHabit) {
+        if (targetHabit.logs && targetHabit.logs[today]) {
+          delete targetHabit.logs[today];
+        }
+        const hasPastLogs = Object.keys(targetHabit.logs || {}).some(d => d < today && targetHabit.logs[d]);
+        const createdBeforeToday = targetHabit.createdAt && targetHabit.createdAt < today;
+        if (hasPastLogs || createdBeforeToday) {
+          targetHabit.deletedAt = today;
+        } else {
+          state.habits = state.habits.filter(h => h.id !== pendingDeleteHabitId);
+        }
+      }
       if (calendarHabitFilter === pendingDeleteHabitId) {
         calendarHabitFilter = 'all';
       }
@@ -1870,7 +1957,7 @@
       closeConfirmDeleteModal();
       closeHabitModal();
       render();
-      showToast('Habit deleted', 'coral');
+      showToast('Quest removed from today (past history preserved)', 'coral');
     }
 
     function openHabitModal(habitId = null) {
@@ -1884,7 +1971,12 @@
       const nameInput = document.getElementById('habit-name');
       const timeInput = document.getElementById('habit-reminder-time');
       const remToggle = document.getElementById('habit-reminder-enabled');
+      const singleDateInput = document.getElementById('habit-single-date');
       const delBtn = document.getElementById('delete-habit-btn');
+
+      if (singleDateInput) {
+        singleDateInput.min = getTodayStr();
+      }
 
       if (habitId) {
         const h = state.habits.find(x => x.id === habitId);
@@ -1892,10 +1984,11 @@
         titleEl.textContent = 'Edit Quest';
         idInput.value = h.id;
         nameInput.value = h.name || '';
-        modalEmoji = h.emoji || EMOJIS[0];
+        modalEmoji = h.emoji || DEFAULT_ICON;
         modalColor = h.color || ACCENT_COLORS[0].hex;
         modalFreq = h.freq || 'daily';
         modalDays = Array.isArray(h.days) ? [...h.days] : [0,1,2,3,4,5,6];
+        if (singleDateInput) singleDateInput.value = h.targetDate || selectedDate;
         timeInput.value = h.reminderTime || '07:30';
         remToggle.checked = !!h.reminderEnabled;
         delBtn.classList.remove('hidden');
@@ -1903,10 +1996,12 @@
         titleEl.textContent = 'Create Quest';
         idInput.value = '';
         nameInput.value = '';
-        modalEmoji = EMOJIS[0];
+        modalEmoji = DEFAULT_ICON;
         modalColor = ACCENT_COLORS[0].hex;
-        modalFreq = 'daily';
-        modalDays = [0,1,2,3,4,5,6];
+        const isFutureSelected = selectedDate > getTodayStr();
+        modalFreq = isFutureSelected ? 'once' : 'daily';
+        modalDays = [new Date(selectedDate + 'T00:00:00').getDay()];
+        if (singleDateInput) singleDateInput.value = selectedDate;
         timeInput.value = '07:30';
         remToggle.checked = true;
         delBtn.classList.add('hidden');
@@ -1917,23 +2012,28 @@
       renderColorPicker();
       setModalFreq(modalFreq);
       modal.classList.remove('hidden');
-      lucide.createIcons();
+      refreshIcons();
     }
 
     function updateModalLiveBadge() {
       const badge = document.getElementById('modal-live-badge');
       if (!badge) return;
-      badge.textContent = modalEmoji;
+      badge.innerHTML = renderQuestIconHtml(modalEmoji, 'w-5 h-5');
       badge.style.backgroundColor = `${modalColor}22`;
       badge.style.borderColor = `${modalColor}66`;
+      badge.style.color = modalColor;
+      refreshIcons();
     }
 
-    function applyQuickPreset(name, emoji, color) {
-      document.getElementById('habit-name').value = name;
-      modalEmoji = emoji;
-      modalColor = color;
+    function selectModalIcon(iconName) {
+      modalEmoji = iconName;
       updateModalLiveBadge();
       renderEmojiPicker();
+    }
+
+    function selectModalColor(hex) {
+      modalColor = hex;
+      updateModalLiveBadge();
       renderColorPicker();
     }
 
@@ -1943,17 +2043,34 @@
 
     function renderEmojiPicker() {
       const el = document.getElementById('emoji-picker');
-      el.innerHTML = EMOJIS.map(e => `
-        <button type="button" onclick="modalEmoji='${e}'; updateModalLiveBadge(); renderEmojiPicker();" class="h-10 rounded-xl border flex items-center justify-center text-lg transition-all tap-scale ${modalEmoji === e ? 'border-emeraldAccent bg-emeraldAccent/15 scale-105 shadow-sm' : 'border-borderSubtle bg-surface hover:border-gray-600'}">
-          ${e}
-        </button>
+      if (!el) return;
+      el.innerHTML = ICON_CATEGORIES.map(cat => `
+        <div>
+          <div class="text-[9px] font-bold uppercase tracking-wider text-gray-500 mb-1.5">${cat.label}</div>
+          <div class="grid grid-cols-6 gap-1.5">
+            ${cat.icons.map(iconName => {
+              const selected = modalEmoji === iconName;
+              return `
+                <button type="button" onclick="selectModalIcon('${iconName}')" class="aspect-square rounded-xl border flex items-center justify-center transition-all tap-scale ${
+                  selected
+                    ? 'border-indigoAccent bg-indigoAccent/20 text-white scale-105 shadow-sm'
+                    : 'border-borderSubtle bg-surface text-gray-300 hover:border-gray-600'
+                }">
+                  <i data-lucide="${iconName}" class="w-4 h-4 stroke-[1.8]"></i>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
       `).join('');
+      refreshIcons();
     }
 
     function renderColorPicker() {
       const el = document.getElementById('color-picker');
+      if (!el) return;
       el.innerHTML = ACCENT_COLORS.map(c => `
-        <button type="button" onclick="modalColor='${c.hex}'; updateModalLiveBadge(); renderColorPicker();" title="${c.name}" class="w-7 h-7 rounded-full transition-transform tap-scale ${modalColor === c.hex ? 'scale-110 ring-2 ring-white ring-offset-2 ring-offset-bg' : 'opacity-80 hover:opacity-100'}" style="background-color: ${c.hex};"></button>
+        <button type="button" onclick="selectModalColor('${c.hex}')" title="${c.name}" class="w-7 h-7 rounded-full transition-transform tap-scale ${modalColor === c.hex ? 'scale-110 ring-2 ring-white ring-offset-2 ring-offset-bg' : 'opacity-80 hover:opacity-100'}" style="background-color: ${c.hex};"></button>
       `).join('');
     }
 
@@ -1961,16 +2078,21 @@
       modalFreq = freq;
       const dailyBtn = document.getElementById('freq-daily');
       const customBtn = document.getElementById('freq-custom');
+      const onceBtn = document.getElementById('freq-once');
       const dayPicker = document.getElementById('day-picker');
+      const singleDatePicker = document.getElementById('single-date-picker');
 
-      if (freq === 'daily') {
-        dailyBtn.className = 'py-2 rounded-lg text-xs font-bold bg-emeraldAccent text-bg shadow-sm transition-all tap-scale';
-        customBtn.className = 'py-2 rounded-lg text-xs font-bold text-gray-400 transition-all tap-scale';
-        dayPicker.classList.add('hidden');
-      } else {
-        customBtn.className = 'py-2 rounded-lg text-xs font-bold bg-emeraldAccent text-bg shadow-sm transition-all tap-scale';
-        dailyBtn.className = 'py-2 rounded-lg text-xs font-bold text-gray-400 transition-all tap-scale';
-        dayPicker.classList.remove('hidden');
+      const activeCls = 'py-2 rounded-lg text-[11px] font-bold bg-emeraldAccent text-bg shadow-sm transition-all tap-scale';
+      const inactiveCls = 'py-2 rounded-lg text-[11px] font-bold text-gray-400 transition-all tap-scale';
+
+      dailyBtn.className = freq === 'daily' ? activeCls : inactiveCls;
+      customBtn.className = freq === 'custom' ? activeCls : inactiveCls;
+      if (onceBtn) onceBtn.className = freq === 'once' ? activeCls : inactiveCls;
+
+      dayPicker.classList.toggle('hidden', freq !== 'custom');
+      if (singleDatePicker) singleDatePicker.classList.toggle('hidden', freq !== 'once');
+
+      if (freq === 'custom') {
         renderDayPicker();
       }
     }
@@ -1996,15 +2118,38 @@
       renderDayPicker();
     }
 
+    function getTimeUntilReminder(hhmm) {
+      if (!hhmm || !hhmm.includes(':')) return '';
+      const [h, m] = hhmm.split(':').map(Number);
+      const now = new Date();
+      const target = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m, 0);
+      if (target <= now) target.setDate(target.getDate() + 1);
+      const diffMins = Math.max(1, Math.round((target - now) / 60000));
+      const hrs = Math.floor(diffMins / 60);
+      const mins = diffMins % 60;
+      return hrs > 0 ? `in ${hrs}h ${mins}m` : `in ${mins}m`;
+    }
+
     function saveHabit() {
       const id = document.getElementById('habit-id').value;
       const name = document.getElementById('habit-name').value.trim();
       const reminderTime = document.getElementById('habit-reminder-time').value;
       const reminderEnabled = document.getElementById('habit-reminder-enabled').checked;
+      const singleDateInput = document.getElementById('habit-single-date');
+      const targetDate = singleDateInput && singleDateInput.value ? singleDateInput.value : selectedDate;
 
       if (!name) {
-        showToast('Please enter a habit name', 'amber');
+        showToast('Please enter a title', 'amber');
         return;
+      }
+
+      if (modalFreq === 'once' && targetDate < getTodayStr()) {
+        showToast('Cannot schedule a quest on a past date', 'amber');
+        return;
+      }
+
+      if (reminderEnabled) {
+        unlockReminderAudio();
       }
 
       if (id) {
@@ -2015,10 +2160,11 @@
           h.color = modalColor;
           h.freq = modalFreq;
           h.days = modalFreq === 'custom' ? [...modalDays] : [0,1,2,3,4,5,6];
+          h.targetDate = modalFreq === 'once' ? targetDate : null;
           h.reminderTime = reminderTime;
           h.reminderEnabled = reminderEnabled;
         }
-        showToast('Habit updated');
+        showToast(reminderEnabled && reminderTime ? `Quest updated • Reminder ${reminderTime} (${getTimeUntilReminder(reminderTime)})` : 'Quest updated');
       } else {
         state.habits.push({
           id: 'h_' + Date.now(),
@@ -2027,17 +2173,23 @@
           color: modalColor,
           freq: modalFreq,
           days: modalFreq === 'custom' ? [...modalDays] : [0,1,2,3,4,5,6],
+          targetDate: modalFreq === 'once' ? targetDate : null,
           reminderTime,
           reminderEnabled,
-          createdAt: getTodayStr(),
+          createdAt: modalFreq === 'once' ? targetDate : getTodayStr(),
           logs: {}
         });
-        showToast('Habit added!');
+        showToast(reminderEnabled && reminderTime ? `Quest added • Reminder ${reminderTime} (${getTimeUntilReminder(reminderTime)})` : 'Quest added!');
+      }
+
+      if (reminderEnabled && ('Notification' in window) && Notification.permission === 'default') {
+        Notification.requestPermission().catch(() => {});
       }
 
       saveState();
       closeHabitModal();
       render();
+      checkScheduledReminders();
     }
 
     function deleteCurrentHabit() {
@@ -2048,57 +2200,205 @@
     function requestDeleteHabit(id) {
       const h = state.habits.find(x => x.id === id);
       pendingDeleteHabitId = id;
-      document.getElementById('confirm-delete-text').textContent = `This will permanently remove "${h ? h.name : 'this habit'}" and its completion history.`;
+      document.getElementById('confirm-delete-text').textContent = `This will remove "${h ? h.name : 'this quest'}" from today onward while preserving any completed history from previous days.`;
       document.getElementById('confirm-delete-modal').classList.remove('hidden');
-      lucide.createIcons();
+      refreshIcons();
     }
 
     function sendTestNotification() {
-      if (!('Notification' in window)) {
-        showToast('Notifications not supported here', 'amber');
-        return;
-      }
-      if (Notification.permission === 'granted') {
-        new Notification('DUKE Habit Reminder', { body: 'Stay consistent! Time to check off your habits.' });
-        showToast('Test notification sent');
-      } else {
-        Notification.requestPermission().then(perm => {
-          if (perm === 'granted') {
-            new Notification('DUKE Habit Reminder', { body: 'Stay consistent! Time to check off your habits.' });
-            showToast('Test notification sent');
-          } else {
-            showToast('Please allow notifications first', 'amber');
-          }
-          render();
+      unlockReminderAudio();
+      triggerReminderAlert({
+        id: null,
+        name: 'DUKE Smart Reminder',
+        emoji: 'bell-ring',
+        color: '#F59E0B',
+        reminderTime: 'Test Alert'
+      });
+    }
+
+    // ==========================================
+    // SMART REMINDER ENGINE (Audio + In-App Banner + Native Notification)
+    // ==========================================
+    let _sharedAudioCtx = null;
+
+    function unlockReminderAudio() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        if (!_sharedAudioCtx) _sharedAudioCtx = new AudioCtx();
+        if (_sharedAudioCtx.state === 'suspended') {
+          _sharedAudioCtx.resume();
+        }
+      } catch (e) {}
+    }
+
+    function playReminderChime() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        if (!_sharedAudioCtx) _sharedAudioCtx = new AudioCtx();
+        const ctx = _sharedAudioCtx;
+        if (ctx.state === 'suspended') ctx.resume();
+
+        const now = ctx.currentTime;
+        const notes = [587.33, 880]; // D5 -> A5 gentle chime
+        notes.forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.16);
+          gain.gain.setValueAtTime(0.001, now + idx * 0.16);
+          gain.gain.exponentialRampToValueAtTime(0.18, now + idx * 0.16 + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.16 + 0.45);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + idx * 0.16);
+          osc.stop(now + idx * 0.16 + 0.48);
         });
+      } catch (e) {}
+    }
+
+    function dismissReminderBanner() {
+      const banner = document.getElementById('reminder-banner');
+      if (banner) banner.classList.add('hidden');
+    }
+
+    function triggerReminderAlert(habit) {
+      playReminderChime();
+      if (navigator.vibrate) {
+        try { navigator.vibrate([180, 90, 180]); } catch (e) {}
+      }
+
+      const banner = document.getElementById('reminder-banner');
+      const iconBox = document.getElementById('reminder-banner-icon');
+      const titleEl = document.getElementById('reminder-banner-title');
+      const timeEl = document.getElementById('reminder-banner-time');
+      const doneBtn = document.getElementById('reminder-banner-done');
+
+      if (banner && titleEl && timeEl && doneBtn) {
+        titleEl.textContent = habit.name;
+        timeEl.textContent = `Scheduled for ${habit.reminderTime || 'now'} • Tap Done to complete`;
+        if (iconBox) {
+          iconBox.innerHTML = renderQuestIconHtml(habit.emoji || 'bell-ring', 'w-5 h-5');
+          iconBox.style.color = habit.color || '#F59E0B';
+          iconBox.style.backgroundColor = `${habit.color || '#F59E0B'}22`;
+        }
+        if (habit.id) {
+          doneBtn.classList.remove('hidden');
+          doneBtn.onclick = () => {
+            toggleHabitLog(habit.id, getTodayStr());
+            dismissReminderBanner();
+          };
+        } else {
+          doneBtn.classList.add('hidden');
+        }
+        banner.classList.remove('hidden');
+        refreshIcons();
+        clearTimeout(window._reminderBannerTimer);
+        window._reminderBannerTimer = setTimeout(dismissReminderBanner, 15000);
+      }
+
+      if (('Notification' in window) && Notification.permission === 'granted') {
+        try {
+          new Notification(`DUKE: ${habit.name}`, { body: 'Time to check off your quest for today!' });
+        } catch (e) {}
       }
     }
 
-    // Background Reminder Check (every 60s)
-    setInterval(() => {
-      if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    const _triggeredReminders = new Set();
+    function checkScheduledReminders() {
       const now = new Date();
       const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
       const today = getTodayStr();
+
       state.habits.forEach(h => {
-        if (h.reminderEnabled && h.reminderTime === hhmm && !(h.logs && h.logs[today])) {
-          new Notification(`DUKE: ${h.emoji} ${h.name}`, { body: 'Time to check off your habit for today!' });
+        if (!h.reminderEnabled || !h.reminderTime) return;
+        if (h.logs && h.logs[today]) return;
+        if (!isHabitVisibleOnDate(h, today)) return;
+
+        const key = `${today}_${h.id}_${h.reminderTime}`;
+        if (h.reminderTime === hhmm && !_triggeredReminders.has(key)) {
+          _triggeredReminders.add(key);
+          triggerReminderAlert(h);
         }
       });
-    }, 60000);
+    }
 
-    // Initial render
-    window.addEventListener('DOMContentLoaded', () => {
-      const savedTheme = localStorage.getItem(THEME_KEY) || 'midnight';
-      document.documentElement.setAttribute('data-theme', savedTheme);
-      const t = THEMES.find(x => x.id === savedTheme);
-      const metaTheme = document.querySelector('meta[name="theme-color"]');
-      if (metaTheme && t) metaTheme.setAttribute('content', t.swatch);
-      if (prefs.appLockPin) {
-        document.getElementById('app-lock-screen').classList.remove('hidden');
-      }
-      render();
+    setInterval(checkScheduledReminders, 1000);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) checkScheduledReminders();
     });
+    window.addEventListener('focus', checkScheduledReminders);
+
+    // ==========================================
+    // EXPOSE GLOBAL HANDLERS & BOOT APP
+    // ==========================================
+    Object.assign(window, {
+      switchTab,
+      selectHomeDate,
+      toggleHabitLog,
+      openHabitModal,
+      closeHabitModal,
+      selectModalIcon,
+      selectModalColor,
+      setModalFreq,
+      toggleModalDay,
+      saveHabit,
+      deleteCurrentHabit,
+      requestDeleteHabit,
+      confirmDeleteHabit,
+      closeConfirmDeleteModal,
+      requestResetAllData,
+      openDayNoteModal,
+      closeDayNoteModal,
+      saveDayNote,
+      openQuickNoteModal,
+      deleteQuickNote,
+      togglePinNote,
+      changeCalendarMonth,
+      setCalendarFilter,
+      setNotesSearch,
+      openSettingsOption,
+      closeSettingsModal,
+      saveUserNamePref,
+      setWeekStartsOn,
+      setOpenAppOn,
+      disableAppLock,
+      saveAppLockPin,
+      copyCustomerId,
+      checkUnlockPin,
+      requestNotificationPermission,
+      sendTestNotification,
+      applyTheme,
+      exportBackup,
+      importBackup,
+      downloadAppFile,
+      dismissReminderBanner
+    });
+
+    function initApp() {
+      try {
+        const savedTheme = safeGetItem(THEME_KEY) || 'midnight';
+        document.documentElement.setAttribute('data-theme', savedTheme);
+        const t = THEMES.find(x => x.id === savedTheme);
+        const metaTheme = document.querySelector('meta[name="theme-color"]');
+        if (metaTheme && t) metaTheme.setAttribute('content', t.swatch);
+        if (prefs.appLockPin) {
+          const lockScreen = document.getElementById('app-lock-screen');
+          if (lockScreen) lockScreen.classList.remove('hidden');
+        }
+        render();
+        checkScheduledReminders();
+      } catch (err) {
+        console.error('Init error:', err);
+      }
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initApp);
+    } else {
+      initApp();
+    }
   </script>
 </body>
 </html>
